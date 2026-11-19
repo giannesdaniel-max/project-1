@@ -11,117 +11,68 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 class FluidizedBedFinalReport:
     def __init__(self, constants: dict, sieve_df: pd.DataFrame, meas_df: pd.DataFrame):
         self.c = constants
-        self.sieve_raw = sieve_df.copy() if sieve_df is not None else pd.DataFrame()
+        self.sieve_raw = sieve_df.copy()
         self.meas_raw = meas_df.copy()
 
-        # Γεωμετρία & Σταθερές σε μονάδες SI
-        self.D = float(self.c["D_cm"]) / 100.0                      # m
-        self.A = (math.pi * self.D**2) / 4.0                        # m^2
-        self.m_s = float(self.c["m_s_g"]) / 1000.0                  # kg
-        self.rho_s = float(self.c["rho_s"])                         # kg/m^3
-        self.phi_s = float(self.c["phi_s"])                         # -
-        self.L0 = float(self.c["L0_cm"]) / 100.0                    # m
-        self.rho_f = float(self.c["rho_f"])                         # kg/m^3
-        self.mu_f = float(self.c["mu_f_mPas"]) * 1e-3               # Pa·s
-        self.rho_man = float(self.c["rho_man"])                     # kg/m^3
+        # Σταθερές σε SI
+        self.D_cm = float(self.c.get("D_cm", 5.0))
+        self.L0_cm = float(self.c.get("L0_cm", 12.5))
+        self.m_s_g = float(self.c.get("m_s_g", 400.0))
+        self.rho_s = float(self.c.get("rho_s", 2500.0))
+        self.phi_s = float(self.c.get("phi_s", 1.0))
+        self.rho_f = float(self.c.get("rho_f", 998.2))
+        self.mu_f_mPas = float(self.c.get("mu_f_mPas", 1.002))
+        self.rho_man = float(self.c.get("rho_man", 13600.0))
         self.submerged_man = bool(self.c.get("submerged_man", True))
-        self.g = float(self.c.get("g", 9.81))                       # m/s^2
+        self.dp_override_mm = float(self.c.get("dp_override_mm", 0.0))
+        self.g = float(self.c.get("g", 9.81))
 
-        # Δραστική πυκνότητα μανομέτρου
-        self.delta_rho_man = (
-            (self.rho_man - self.rho_f) if self.submerged_man else self.rho_man
-        )
+        self.D = self.D_cm / 100.0                      # m
+        self.L0 = self.L0_cm / 100.0                    # m
+        self.m_s = self.m_s_g / 1000.0                  # kg
+        self.mu_f = self.mu_f_mPas * 1e-3               # Pa·s
+        self.A = math.pi * (self.D**2) / 4.0            # m^2
+        self.rho_man_eff = (self.rho_man - self.rho_f) if self.submerged_man else self.rho_man
 
-        # Όγκος στερεών & Αρχικό πορώδες σταθερής κλίνης
-        self.V_s = self.m_s / self.rho_s
-        self.eps0 = 1.0 - (self.V_s / (self.A * self.L0))
-        self.eps0 = max(0.05, min(0.95, self.eps0))
-
-        # Αποτελέσματα επιμέρους σταδίων
         self.sieve_df = pd.DataFrame()
-        self.d_pm_mm = 0.0
-        self.d_pm = 0.0
         self.results_df = pd.DataFrame()
         self.summary = {}
 
-    def _compute_sieve_analysis(self):
-        """Υπολογισμός αντιπροσωπευτικής διαμέτρου Sauter (d_pm) από κοσκίνιση."""
-        override_mm = float(self.c.get("dp_override_mm", 0.0))
-        if override_mm > 0:
-            self.d_pm_mm = override_mm
-            self.d_pm = override_mm / 1000.0
-            return
-
-        cols = ["Άνοιγμα Κοσκίνου (mm)", "Μάζα Συγκρατηθέντος (g)"]
-        rows = []
-        for _, r in self.sieve_raw.iterrows():
-            if any(pd.isna(r[col]) for col in cols):
-                continue
-            try:
-                d_i = float(r["Άνοιγμα Κοσκίνου (mm)"])
-                m_i = float(r["Μάζα Συγκρατηθέντος (g)"])
-                if m_i >= 0 and d_i >= 0:
-                    rows.append({"d_i": d_i, "m_i": m_i})
-            except (ValueError, TypeError):
-                continue
-
-        if not rows:
-            self.d_pm_mm = 0.50
-            self.d_pm = 0.0005
-            return
-
-        df_s = pd.DataFrame(rows).sort_values("d_i", ascending=False).reset_index(drop=True)
-        total_m = df_s["m_i"].sum()
-        if total_m <= 0:
-            self.d_pm_mm = 0.50
-            self.d_pm = 0.0005
-            return
-
-        df_s["x_i"] = df_s["m_i"] / total_m
-        # Αθροιστικό διερχόμενο %
-        df_s["Διερχόμενο (%)"] = (1.0 - df_s["x_i"].cumsum()).clip(lower=0.0) * 100.0
-
-        d_mean_list = []
-        for idx in range(len(df_s)):
-            d_curr = df_s.loc[idx, "d_i"]
-            if idx == 0:
-                d_mean_list.append(d_curr if d_curr > 0 else 0.5)
-            else:
-                d_prev = df_s.loc[idx - 1, "d_i"]
-                d_mean_list.append((d_prev + d_curr) / 2.0)
-
-        df_s["d_pi (mm)"] = d_mean_list
-        df_s["x_i / d_pi"] = df_s["x_i"] / df_s["d_pi (mm)"]
-
-        sum_ratio = df_s["x_i / d_pi"].sum()
-        self.d_pm_mm = (1.0 / sum_ratio) if sum_ratio > 0 else 0.50
-        self.d_pm = self.d_pm_mm / 1000.0
-
-        self.sieve_df = df_s.rename(
-            columns={
-                "d_i": "Κόσκινο d_i (mm)",
-                "m_i": "Μάζα m_i (g)",
-                "x_i": "Κλάσμα Μάζας x_i",
-            }
-        )
-
-    def _ergun_dp(self, U: float, L: float, eps: float) -> float:
-        """Εξίσωση Ergun για πτώση πίεσης ΔP (Pa)."""
-        if U <= 0:
-            return 0.0
-        term_visc = 150.0 * ((1.0 - eps) ** 2 / (eps**3)) * (self.mu_f * U / ((self.phi_s * self.d_pm) ** 2))
-        term_iner = 1.75 * ((1.0 - eps) / (eps**3)) * (self.rho_f * (U**2) / (self.phi_s * self.d_pm))
-        return L * (term_visc + term_iner)
-
     def calculate(self) -> pd.DataFrame:
-        """Εκτελεί το σύνολο των υπολογισμών της Άσκησης 3."""
-        self._compute_sieve_analysis()
+        # 1. Ανάλυση Κοσκίνισης -> Μέση διάμετρος Sauter d_pm
+        s_cols = ["Άνοιγμα Κοσκίνου (mm)", "Μάζα Συγκρατηθέντος (g)"]
+        s_clean = self.sieve_raw.dropna(subset=s_cols).copy()
+        for col in s_cols:
+            s_clean[col] = pd.to_numeric(s_clean[col], errors="coerce")
+        s_clean = s_clean[(s_clean["Άνοιγμα Κοσκίνου (mm)"] > 0) & (s_clean["Μάζα Συγκρατηθέντος (g)"] >= 0)].copy()
 
-        cols = ["Παροχή Q (L/h)", "h1 (mm)", "h2 (mm)", "Ύψος Κλίνης L (cm)"]
+        if self.dp_override_mm > 0:
+            d_pm_mm = self.dp_override_mm
+            self.sieve_df = pd.DataFrame()
+        elif not s_clean.empty and s_clean["Μάζα Συγκρατηθέντος (g)"].sum() > 0:
+            s_clean = s_clean.sort_values("Άνοιγμα Κοσκίνου (mm)", ascending=False).reset_index(drop=True)
+            m_tot = s_clean["Μάζα Συγκρατηθέντος (g)"].sum()
+            s_clean["Κλάσμα Μάζας x_i (-)"] = s_clean["Μάζα Συγκρατηθέντος (g)"] / m_tot
+            s_clean["Αθροιστικό Διερχόμενο (%)"] = 100.0 * (1.0 - s_clean["Κλάσμα Μάζας x_i (-)"].cumsum())
+            s_clean["x_i / d_pi (mm⁻¹)"] = s_clean["Κλάσμα Μάζας x_i (-)"] / s_clean["Άνοιγμα Κοσκίνου (mm)"]
+            d_pm_mm = 1.0 / s_clean["x_i / d_pi (mm⁻¹)"].sum()
+            self.sieve_df = s_clean
+        else:
+            d_pm_mm = 0.50
+            self.sieve_df = pd.DataFrame()
+
+        d_pm = d_pm_mm / 1000.0  # m
+
+        # 2. Αρχικό πορώδες ε0 & θεωρητική πτώση πίεσης ΔP_th
+        V0 = self.A * self.L0
+        eps0 = max(0.05, min(0.95, 1.0 - (self.m_s / (self.rho_s * V0))))
+        dP_th = self.L0 * (1.0 - eps0) * (self.rho_s - self.rho_f) * self.g
+
+        # 3. Επεξεργασία πειραματικών μετρήσεων ρευστοποίησης
+        m_cols = ["Παροχή Q (L/h)", "h1 (mm)", "h2 (mm)", "Ύψος Κλίνης L (cm)"]
         records = []
-
         for _, row in self.meas_raw.iterrows():
-            if any(pd.isna(row[c]) for c in cols):
+            if any(pd.isna(row[c]) for c in m_cols):
                 continue
             try:
                 Q_Lh = float(row["Παροχή Q (L/h)"])
@@ -129,35 +80,27 @@ class FluidizedBedFinalReport:
                 h2 = float(row["h2 (mm)"])
                 L_cm = float(row["Ύψος Κλίνης L (cm)"])
 
-                Q_m3s = (Q_Lh / 1000.0) / 3600.0
-                U = Q_m3s / self.A
+                Q_m3s = (Q_Lh * 1e-3) / 3600.0
+                U0 = Q_m3s / self.A
                 dh_mm = abs(h1 - h2)
                 dh_m = dh_mm / 1000.0
-                dP_exp = self.delta_rho_man * self.g * dh_m
-
+                dP_exp = dh_m * self.rho_man_eff * self.g
                 L_m = L_cm / 100.0
-                eps = 1.0 - (self.V_s / (self.A * L_m))
-                eps = max(0.05, min(0.98, eps))
-
-                dP_ergun = self._ergun_dp(U, self.L0, self.eps0)
-                Re_p = (self.rho_f * U * self.d_pm) / self.mu_f
-
-                regime = "Ρευστοποιημένη" if L_m > 1.015 * self.L0 else "Σταθερή"
+                eps = max(0.05, min(0.99, 1.0 - (self.m_s / (self.rho_s * self.A * L_m))))
+                regime = "Ρευστοποιημένη" if L_cm > (self.L0_cm + 0.15) else "Σταθερή"
 
                 records.append({
-                    "Μέτρηση": len(records) + 1,
-                    "Παροχή Q (L/h)": round(Q_Lh, 2),
+                    "Α/Α": len(records) + 1,
+                    "Παροχή Q (L/h)": Q_Lh,
                     "Q (m³/s)": Q_m3s,
-                    "U (m/s)": U,
-                    "h1 (mm)": round(h1, 1),
-                    "h2 (mm)": round(h2, 1),
-                    "Δh (mm)": round(dh_mm, 1),
-                    "ΔP_exp (Pa)": dP_exp,
-                    "ΔP_Ergun (Pa)": dP_ergun,
-                    "Ύψος L (cm)": round(L_cm, 2),
-                    "Πορώδες ε": eps,
-                    "Re_p": Re_p,
-                    "Κατάσταση": regime,
+                    "U₀ (m/s)": U0,
+                    "h1 (mm)": h1,
+                    "h2 (mm)": h2,
+                    "Δh (mm)": dh_mm,
+                    "ΔP_πειρ (Pa)": dP_exp,
+                    "Ύψος L (cm)": L_cm,
+                    "Πορώδες ε (-)": eps,
+                    "Καθεστώς": regime,
                 })
             except (ValueError, TypeError):
                 continue
@@ -167,322 +110,263 @@ class FluidizedBedFinalReport:
             self.results_df = df
             return df
 
-        df = df.sort_values("U (m/s)").reset_index(drop=True)
-        df["Μέτρηση"] = np.arange(1, len(df) + 1)
+        df = df.sort_values("U₀ (m/s)").reset_index(drop=True)
+        df["Α/Α"] = np.arange(1, len(df) + 1)
         self.results_df = df
 
-        # --- Θεωρητικά & Πειραματικά Κρίσιμα Μεγέθη ---
-        dP_th = (self.m_s * self.g / self.A) * (1.0 - self.rho_f / self.rho_s)
+        # 4. Πειραματικό U_mf,exp & ΔP_plateau
+        fixed_df = df[df["Καθεστώς"] == "Σταθερή"]
+        fluid_df = df[df["Καθεστώς"] == "Ρευστοποιημένη"]
 
-        # Διαχωρισμός σταθερής & ρευστοποιημένης περιοχής
-        fluid_df = df[df["Κατάσταση"] == "Ρευστοποιημένη"]
-        fixed_df = df[(df["Κατάσταση"] == "Σταθερή") & (df["U (m/s)"] > 0)]
-
-        if fluid_df.empty and len(df) >= 3:
-            mid = len(df) // 2
-            fixed_df = df.iloc[:mid]
-            fluid_df = df.iloc[mid:]
-
-        dP_plateau_exp = fluid_df["ΔP_exp (Pa)"].mean() if not fluid_df.empty else df["ΔP_exp (Pa)"].max()
-
-        # Πειραματική U_mf από τομή ευθείας σταθερής κλίνης με ΔP_plateau_exp
-        if len(fixed_df) >= 2:
-            slope_fixed, intercept_fixed = np.polyfit(fixed_df["U (m/s)"], fixed_df["ΔP_exp (Pa)"], 1)
-            U_mf_exp = (dP_plateau_exp - intercept_fixed) / slope_fixed if slope_fixed > 0 else fixed_df["U (m/s)"].max()
-        elif len(fixed_df) == 1:
-            u1 = fixed_df.iloc[0]["U (m/s)"]
-            dp1 = fixed_df.iloc[0]["ΔP_exp (Pa)"]
-            slope_fixed = dp1 / u1 if u1 > 0 else 1.0
-            intercept_fixed = 0.0
-            U_mf_exp = dP_plateau_exp / slope_fixed
+        if not fluid_df.empty:
+            dP_plateau_exp = float(fluid_df["ΔP_πειρ (Pa)"].mean())
         else:
-            slope_fixed, intercept_fixed = 1.0, 0.0
-            U_mf_exp = df["U (m/s)"].min()
+            dP_plateau_exp = float(df["ΔP_πειρ (Pa)"].max())
 
-        U_mf_exp = max(0.0, float(U_mf_exp))
+        if len(fixed_df) >= 2 and fixed_df["U₀ (m/s)"].sum() > 0:
+            # Γραμμική προσαρμογή ΔP = k_fix * U0 διερχόμενη από την αρχή των αξόνων
+            u_fix = fixed_df["U₀ (m/s)"].values
+            dp_fix = fixed_df["ΔP_πειρ (Pa)"].values
+            slope_fixed = float(np.sum(u_fix * dp_fix) / np.sum(u_fix**2))
+            U_mf_exp = (dP_plateau_exp / slope_fixed) if slope_fixed > 0 else float(fixed_df["U₀ (m/s)"].max())
+        elif not fixed_df.empty:
+            slope_fixed = float(fixed_df["ΔP_πειρ (Pa)"].iloc[0] / max(fixed_df["U₀ (m/s)"].iloc[0], 1e-9))
+            U_mf_exp = float(fixed_df["U₀ (m/s)"].max())
+        else:
+            slope_fixed = 0.0
+            U_mf_exp = float(df["U₀ (m/s)"].min())
 
-        # Αριθμός Αρχιμήδη (Ar)
-        Ar = (self.d_pm**3 * self.rho_f * (self.rho_s - self.rho_f) * self.g) / (self.mu_f**2)
+        # 5. Θεωρητικά μοντέλα (Archimedes, Ergun, Wen-Yu) & Κριτήριο Romero-Johanson
+        Ar = ((d_pm**3) * self.rho_f * (self.rho_s - self.rho_f) * self.g) / (self.mu_f**2)
 
-        # Θεωρητική U_mf (1: Ergun με ε_mf = ε0, φ_s)
-        a_erg = 1.75 / ((self.eps0**3) * self.phi_s)
-        b_erg = 150.0 * (1.0 - self.eps0) / ((self.eps0**3) * (self.phi_s**2))
-        disc = b_erg**2 + 4.0 * a_erg * Ar
-        Re_mf_ergun = (-b_erg + math.sqrt(max(0.0, disc))) / (2.0 * a_erg)
-        U_mf_ergun = (Re_mf_ergun * self.mu_f) / (self.rho_f * self.d_pm)
+        # Ergun: (1.75 / (φ_s * ε0^3)) * Re_mf^2 + (150 * (1 - ε0) / (φ_s^2 * ε0^3)) * Re_mf - Ar = 0
+        A_erg = 1.75 / (self.phi_s * (eps0**3))
+        B_erg = (150.0 * (1.0 - eps0)) / ((self.phi_s**2) * (eps0**3))
+        Re_mf_ergun = (-B_erg + math.sqrt((B_erg**2) + 4.0 * A_erg * Ar)) / (2.0 * A_erg)
+        U_mf_ergun = (Re_mf_ergun * self.mu_f) / (d_pm * self.rho_f)
 
-        # Θεωρητική U_mf (2: Εμπειρική Wen & Yu)
+        # Wen & Yu
         Re_mf_wy = math.sqrt(33.7**2 + 0.0408 * Ar) - 33.7
-        U_mf_wy = (Re_mf_wy * self.mu_f) / (self.rho_f * self.d_pm)
+        U_mf_wy = (Re_mf_wy * self.mu_f) / (d_pm * self.rho_f)
 
-        # Μοντέλο Richardson-Zaki: ln(U) = ln(U_t) + n * ln(ε)
-        rz_df = fluid_df[fluid_df["U (m/s)"] > 0]
-        if len(rz_df) >= 2 and rz_df["Πορώδες ε"].nunique() >= 2:
-            ln_eps = np.log(rz_df["Πορώδες ε"].values)
-            ln_U = np.log(rz_df["U (m/s)"].values)
-            n_rz, ln_Ut = np.polyfit(ln_eps, ln_U, 1)
-            U_t_exp = math.exp(ln_Ut)
-            ln_U_pred = ln_Ut + n_rz * ln_eps
-            ss_res = np.sum((ln_U - ln_U_pred) ** 2)
-            ss_tot = np.sum((ln_U - np.mean(ln_U)) ** 2)
-            r2_rz = 1.0 - (ss_res / ss_tot) if ss_tot > 0 else 1.0
-        else:
-            n_rz, ln_Ut, U_t_exp, r2_rz = 0.0, 0.0, 0.0, 0.0
+        err_ergun_pct = (abs(U_mf_exp - U_mf_ergun) / U_mf_ergun * 100.0) if U_mf_ergun > 0 else 0.0
 
-        # Κριτήριο Romero & Johanson
-        Re_mf_exp = (self.rho_f * U_mf_exp * self.d_pm) / self.mu_f
-        Fr_mf = (U_mf_exp**2) / (self.g * self.d_pm) if self.d_pm > 0 else 0.0
+        # Romero & Johanson
+        Fr_mf = (U_mf_exp**2) / (self.g * d_pm)
+        Re_mf_exp = (d_pm * U_mf_exp * self.rho_f) / self.mu_f
         K_rj = Fr_mf * Re_mf_exp * ((self.rho_s - self.rho_f) / self.rho_f) * (self.L0 / self.D)
-        fluid_type = (
-            "Ομοιογενής / Σωματιδιακή (K_RJ < 100)"
-            if K_rj < 100.0
-            else "Φυσαλιδώδης / Συναθροισματική (K_RJ ≥ 100)"
-        )
+        fluid_type = "Ομαλή (Σωματιδιακή) Ρευστοποίηση" if K_rj < 100.0 else "Φυσαλιδώδης (Συσσωματωματική) Ρευστοποίηση"
 
         self.summary = {
-            "d_pm_mm": self.d_pm_mm,
-            "d_pm_m": self.d_pm,
-            "eps0": self.eps0,
+            "d_pm_mm": d_pm_mm,
+            "d_pm_m": d_pm,
+            "eps0": eps0,
             "dP_th": dP_th,
             "dP_plateau_exp": dP_plateau_exp,
-            "dP_err_pct": abs(dP_plateau_exp - dP_th) / dP_th * 100.0 if dP_th > 0 else 0.0,
-            "U_mf_exp": U_mf_exp,
-            "U_mf_ergun": U_mf_ergun,
-            "U_mf_wy": U_mf_wy,
-            "Umf_err_ergun_pct": abs(U_mf_exp - U_mf_ergun) / U_mf_ergun * 100.0 if U_mf_ergun > 0 else 0.0,
-            "Ar": Ar,
-            "Re_mf_exp": Re_mf_exp,
-            "Re_mf_ergun": Re_mf_ergun,
-            "Re_mf_wy": Re_mf_wy,
             "slope_fixed": slope_fixed,
-            "intercept_fixed": intercept_fixed,
-            "n_rz": n_rz,
-            "ln_Ut": ln_Ut,
-            "U_t_exp": U_t_exp,
-            "r2_rz": r2_rz,
+            "U_mf_exp": U_mf_exp,
+            "Ar": Ar,
+            "A_erg": A_erg,
+            "B_erg": B_erg,
+            "Re_mf_ergun": Re_mf_ergun,
+            "U_mf_ergun": U_mf_ergun,
+            "Umf_err_ergun_pct": err_ergun_pct,
+            "Re_mf_wy": Re_mf_wy,
+            "U_mf_wy": U_mf_wy,
             "Fr_mf": Fr_mf,
+            "Re_mf_exp": Re_mf_exp,
             "K_rj": K_rj,
             "fluid_type": fluid_type,
         }
-
         return self.results_df
 
     def generate_plots(self):
-        """Δημιουργεί τα διαγράμματα της άσκησης (4 βασικά + κοσκίνιση)."""
         if self.results_df.empty:
             return None, None
 
         df = self.results_df
         s = self.summary
 
-        fig_main, axes = plt.subplots(2, 2, figsize=(13, 9.5))
-        ax1, ax2, ax3, ax4 = axes.flatten()
+        # Διάγραμμα 1: ΔP και L συναρτήσει της επιφανειακής ταχύτητας U0
+        fig_main, (ax1, ax2) = plt.subplots(2, 1, figsize=(8.0, 7.2), sharex=True)
 
-        # 1. ΔP vs U (Πειραματικό, Ergun, Θεωρητικό Πλατό, U_mf)
-        ax1.plot(df["U (m/s)"], df["ΔP_exp (Pa)"], "bo-", linewidth=2, markersize=6, label="ΔP Πειραματικό")
-        ax1.plot(df["U (m/s)"], df["ΔP_Ergun (Pa)"], "g--", linewidth=1.8, label="ΔP Ergun (Σταθερή)")
-        ax1.axhline(s["dP_th"], color="red", linestyle=":", linewidth=1.8, label=f"ΔP_th = {s['dP_th']:.1f} Pa")
-        ax1.axhline(s["dP_plateau_exp"], color="purple", linestyle="-.", linewidth=1.5, label=f"ΔP_πλατό = {s['dP_plateau_exp']:.1f} Pa")
-        ax1.axvline(s["U_mf_exp"], color="darkorange", linestyle="--", linewidth=1.8, label=f"U_mf,exp = {s['U_mf_exp']:.5f} m/s")
-        ax1.set_title("1. Πτώση Πίεσης (ΔP) vs Φαινομενική Ταχύτητα (U)")
-        ax1.set_xlabel("U (m/s)")
-        ax1.set_ylabel("ΔP (Pa)")
+        ax1.plot(df["U₀ (m/s)"], df["ΔP_πειρ (Pa)"], "o-", color="#1f77b4", linewidth=1.8, label="Πειραματική ΔP")
+        ax1.axhline(s["dP_th"], color="#d62728", linestyle="--", linewidth=1.4, label=f"Θεωρητική ΔP_th = {s['dP_th']:.1f} Pa")
+        ax1.axvline(s["U_mf_exp"], color="#2ca02c", linestyle=":", linewidth=1.6, label=f"U_mf,exp = {s['U_mf_exp']:.5f} m/s")
+        ax1.set_title("Πτώση Πίεσης ΔP και Ύψος Κλίνης L συναρτήσει της Επιφανειακής Ταχύτητας U₀")
+        ax1.set_ylabel("Πτώση Πίεσης, ΔP (Pa)")
         ax1.grid(True, linestyle="--", alpha=0.5)
-        ax1.legend(fontsize=8)
+        ax1.legend(loc="best", fontsize=8.5)
 
-        # 2. Log-Log ΔP vs U
-        pos_df = df[(df["U (m/s)"] > 0) & (df["ΔP_exp (Pa)"] > 0)]
-        if not pos_df.empty:
-            ax2.loglog(pos_df["U (m/s)"], pos_df["ΔP_exp (Pa)"], "mo-", linewidth=2, markersize=6, label="Πειραματικά (log-log)")
-            ax2.axvline(s["U_mf_exp"], color="darkorange", linestyle="--", linewidth=1.5, label=f"U_mf = {s['U_mf_exp']:.5f} m/s")
-        ax2.set_title("2. Λογαριθμικό Διάγραμμα log(ΔP) vs log(U)")
-        ax2.set_xlabel("log U (m/s)")
-        ax2.set_ylabel("log ΔP (Pa)")
-        ax2.grid(True, which="both", linestyle="--", alpha=0.5)
-        ax2.legend(fontsize=8)
-
-        # 3. Ύψος Κλίνης L & Πορώδες ε vs U
-        ax3_twin = ax3.twinx()
-        p1 = ax3.plot(df["U (m/s)"], df["Ύψος L (cm)"], "rs-", linewidth=2, markersize=6, label="Ύψος Κλίνης L (cm)")
-        p2 = ax3_twin.plot(df["U (m/s)"], df["Πορώδες ε"], "c^-", linewidth=1.8, markersize=6, label="Πορώδες ε (-)")
-        ax3.axvline(s["U_mf_exp"], color="darkorange", linestyle="--", linewidth=1.5)
-        ax3.set_title("3. Διαστολή Κλίνης (L) & Πορώδες (ε) vs U")
-        ax3.set_xlabel("U (m/s)")
-        ax3.set_ylabel("Ύψος L (cm)", color="red")
-        ax3_twin.set_ylabel("Πορώδες ε (-)", color="teal")
-        ax3.grid(True, linestyle="--", alpha=0.5)
-        lines = p1 + p2
-        labels = [l.get_label() for l in lines]
-        ax3.legend(lines, labels, loc="upper left", fontsize=8)
-
-        # 4. Richardson-Zaki: ln(U) vs ln(ε)
-        fluid_pos = df[(df["Κατάσταση"] == "Ρευστοποιημένη") & (df["U (m/s)"] > 0)]
-        if len(fluid_pos) >= 2 and s["n_rz"] != 0:
-            x_rz = np.log(fluid_pos["Πορώδες ε"].values)
-            y_rz = np.log(fluid_pos["U (m/s)"].values)
-            ax4.scatter(x_rz, y_rz, color="navy", s=50, label="Πειραματικά σημεία")
-            x_line = np.linspace(x_rz.min(), x_rz.max(), 50)
-            y_line = s["ln_Ut"] + s["n_rz"] * x_line
-            ax4.plot(
-                x_line,
-                y_line,
-                "r-",
-                linewidth=2,
-                label=f"ln(U) = {s['n_rz']:.2f}·ln(ε) + ({s['ln_Ut']:.2f})\nR² = {s['r2_rz']:.4f}, U_t = {s['U_t_exp']:.4f} m/s",
-            )
-            ax4.legend(fontsize=8)
-        else:
-            ax4.text(0.5, 0.5, "Ανεπαρκή σημεία διαστολής για Richardson-Zaki", ha="center", va="center", transform=ax4.transAxes)
-        ax4.set_title("4. Μοντέλο Richardson-Zaki: ln(U) vs ln(ε)")
-        ax4.set_xlabel("ln(ε)")
-        ax4.set_ylabel("ln(U)")
-        ax4.grid(True, linestyle="--", alpha=0.5)
-
+        ax2.plot(df["U₀ (m/s)"], df["Ύψος L (cm)"], "s-", color="#ff7f0e", linewidth=1.8, label="Πειραματικό Ύψος L")
+        ax2.axvline(s["U_mf_exp"], color="#2ca02c", linestyle=":", linewidth=1.6, label=f"U_mf,exp = {s['U_mf_exp']:.5f} m/s")
+        ax2.set_xlabel("Επιφανειακή Ταχύτητα Ρευστού, U₀ (m/s)")
+        ax2.set_ylabel("Ύψος Κλίνης, L (cm)")
+        ax2.grid(True, linestyle="--", alpha=0.5)
+        ax2.legend(loc="best", fontsize=8.5)
         plt.tight_layout()
 
-        # Διάγραμμα 5: Αθροιστική κατανομή κοσκίνισης
+        # Διάγραμμα 2: Καμπύλη Κοκκομετρικής Ανάλυσης (Κοσκίνιση)
         fig_sieve = None
         if not self.sieve_df.empty:
-            fig_sieve, ax_s = plt.subplots(figsize=(8, 4))
+            fig_sieve, ax_s = plt.subplots(figsize=(7.8, 4.2))
             ax_s.plot(
-                self.sieve_df["Κόσκινο d_i (mm)"],
-                self.sieve_df["Διερχόμενο (%)"],
-                "ko-",
-                linewidth=2,
-                markersize=6,
-                label="Αθροιστικό Διερχόμενο (%)",
-            )
-            ax_s.axvline(
-                self.d_pm_mm,
-                color="crimson",
-                linestyle="--",
+                self.sieve_df["Άνοιγμα Κοσκίνου (mm)"],
+                self.sieve_df["Αθροιστικό Διερχόμενο (%)"],
+                "o-",
+                color="#9467bd",
                 linewidth=1.8,
-                label=f"Αντιπροσωπευτικό d_pm = {self.d_pm_mm:.3f} mm",
             )
-            ax_s.set_title("Αθροιστική Κατανομή Μεγέθους Σωματιδίων (Ανάλυση Κοσκίνισης)")
-            ax_s.set_xlabel("Άνοιγμα Κοσκίνου d_i (mm)")
+            ax_s.axvline(s["d_pm_mm"], color="black", linestyle="--", linewidth=1.4, label=f"Μέση διάμετρος d_pm = {s['d_pm_mm']:.3f} mm")
+            ax_s.set_title("Καμπύλη Κοκκομετρικής Ανάλυσης (Αθροιστικό Διερχόμενο συναρτήσει Ανοίγματος)")
+            ax_s.set_xlabel("Άνοιγμα Κοσκίνου, d_p (mm)")
             ax_s.set_ylabel("Αθροιστικό Διερχόμενο (%)")
             ax_s.grid(True, linestyle="--", alpha=0.5)
-            ax_s.legend()
+            ax_s.legend(loc="best")
             plt.tight_layout()
 
         return fig_main, fig_sieve
 
-    def _add_styled_table(self, doc: Document, df: pd.DataFrame):
+    def _add_styled_table(self, doc: Document, df: pd.DataFrame, font_size: int = 8):
         table = doc.add_table(rows=1, cols=len(df.columns))
         table.style = "Table Grid"
         hdr_cells = table.rows[0].cells
         for i, col_name in enumerate(df.columns):
             hdr_cells[i].text = str(col_name)
             for p in hdr_cells[i].paragraphs:
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
                 for run in p.runs:
                     run.bold = True
-                    run.font.size = Pt(9)
+                    run.font.size = Pt(font_size)
 
         for _, row in df.iterrows():
             row_cells = table.add_row().cells
             for i, col_name in enumerate(df.columns):
-                val = row[col_name]
-                if isinstance(val, float):
-                    row_cells[i].text = f"{val:.5g}"
-                else:
-                    row_cells[i].text = str(val)
+                row_cells[i].text = str(row[col_name])
                 for p in row_cells[i].paragraphs:
+                    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
                     for run in p.runs:
-                        run.font.size = Pt(9)
+                        run.font.size = Pt(font_size)
+
+    def _format_point_steps(self, r: pd.Series) -> str:
+        return (
+            f"• Πείραμα #{int(r['Α/Α'])} (Q = {r['Παροχή Q (L/h)']:.1f} L/h, h1 = {r['h1 (mm)']:.1f} mm, h2 = {r['h2 (mm)']:.1f} mm, L = {r['Ύψος L (cm)']:.2f} cm):\n"
+            f"   Q = ({r['Παροχή Q (L/h)']:.1f}·10⁻³ m³) / 3600 s = {r['Q (m³/s)']:.6e} m³/s\n"
+            f"   U₀ = Q / A = ({r['Q (m³/s)']:.6e} m³/s) / ({self.A:.6e} m²) = {r['U₀ (m/s)']:.6f} m/s\n"
+            f"   Δh = |h1 - h2| = |{r['h1 (mm)']:.1f} - {r['h2 (mm)']:.1f}| = {r['Δh (mm)']:.1f} mm = {r['Δh (mm)']/1000.0:.4f} m\n"
+            f"   ΔP_πειρ = Δh · ρ_man,eff · g = ({r['Δh (mm)']/1000.0:.4f} m) · ({self.rho_man_eff:.1f} kg/m³) · ({self.g:.2f} m/s²) = {r['ΔP_πειρ (Pa)']:.2f} Pa\n"
+            f"   ε = 1 - m_s / (ρ_s · A · L) = 1 - ({self.m_s:.4f} kg) / ({self.rho_s:.1f} kg/m³ · {self.A:.6e} m² · {r['Ύψος L (cm)']/100.0:.4f} m) = {r['Πορώδες ε (-)']:.4f} ({r['Καθεστώς']})"
+        )
+
+    def _format_full_derivations(self) -> str:
+        s = self.summary
+        r0 = self.results_df.iloc[0]
+
+        if not self.sieve_df.empty:
+            terms = [f"({row['Κλάσμα Μάζας x_i (-)']:.4f}/{row['Άνοιγμα Κοσκίνου (mm)']:.3f})" for _, row in self.sieve_df.iterrows()]
+            sieve_str = (
+                f"i. Μέση διάμετρος σωματιδίων Sauter (d_pm):\n"
+                f"   d_pm = 1 / Σ(x_i / d_pi) = 1 / [{' + '.join(terms)}] = {s['d_pm_mm']:.3f} mm = {s['d_pm_m']:.6f} m\n\n"
+            )
+        else:
+            sieve_str = (
+                f"i. Μέση διάμετρος σωματιδίων (d_pm):\n"
+                f"   d_pm = {s['d_pm_mm']:.3f} mm = {s['d_pm_m']:.6f} m\n\n"
+            )
+
+        return (
+            sieve_str +
+            f"ii. Διατομή στήλης (A), αρχικό πορώδες (ε₀) και θεωρητική πτώση πίεσης (ΔP_th):\n"
+            f"   A = π · D² / 4 = π · ({self.D:.4f} m)² / 4 = {self.A:.6e} m²\n"
+            f"   ε₀ = 1 - m_s / (ρ_s · A · L₀) = 1 - ({self.m_s:.4f} kg) / ({self.rho_s:.1f} kg/m³ · {self.A:.6e} m² · {self.L0:.4f} m) = {s['eps0']:.4f}\n"
+            f"   ΔP_th = L₀ · (1 - ε₀) · (ρ_s - ρ_f) · g = ({self.L0:.4f} m) · (1 - {s['eps0']:.4f}) · ({self.rho_s:.1f} - {self.rho_f:.1f} kg/m³) · ({self.g:.2f} m/s²) = {s['dP_th']:.2f} Pa\n\n"
+            f"iii. Αντιπροσωπευτικός υπολογισμός πειραματικού σημείου (#1):\n"
+            f"{self._format_point_steps(r0)}\n\n"
+            f"iv. Πειραματική ελάχιστη ταχύτητα ρευστοποίησης (U_mf,exp):\n"
+            f"   Μέση πτώση πίεσης πλατό: ΔP_plateau = {s['dP_plateau_exp']:.2f} Pa\n"
+            f"   Κλίση ευθείας σταθερής κλίνης (ΔP = k · U₀): k = {s['slope_fixed']:.1f} Pa·s/m\n"
+            f"   U_mf,exp = ΔP_plateau / k = ({s['dP_plateau_exp']:.2f} Pa) / ({s['slope_fixed']:.1f} Pa·s/m) = {s['U_mf_exp']:.6f} m/s\n\n"
+            f"v. Θεωρητική U_mf μέσω εξίσωσης Ergun:\n"
+            f"   Ar = [d_pm³ · ρ_f · (ρ_s - ρ_f) · g] / μ_f² = [({s['d_pm_m']:.6f} m)³ · ({self.rho_f:.1f}) · ({self.rho_s:.1f} - {self.rho_f:.1f}) · ({self.g:.2f})] / ({self.mu_f:.4e} Pa·s)² = {s['Ar']:.2f}\n"
+            f"   Συντελεστές Ergun (ε_mf ≈ ε₀ = {s['eps0']:.4f}, φ_s = {self.phi_s:.2f}):\n"
+            f"   A_erg = 1.75 / (φ_s · ε₀³) = 1.75 / ({self.phi_s:.2f} · {s['eps0']:.4f}³) = {s['A_erg']:.3f}\n"
+            f"   B_erg = 150 · (1 - ε₀) / (φ_s² · ε₀³) = 150 · (1 - {s['eps0']:.4f}) / ({self.phi_s:.2f}² · {s['eps0']:.4f}³) = {s['B_erg']:.2f}\n"
+            f"   {s['A_erg']:.3f} · Re_mf² + {s['B_erg']:.2f} · Re_mf - {s['Ar']:.2f} = 0  →  Re_mf,Ergun = {s['Re_mf_ergun']:.4f}\n"
+            f"   U_mf,Ergun = (Re_mf,Ergun · μ_f) / (d_pm · ρ_f) = ({s['Re_mf_ergun']:.4f} · {self.mu_f:.4e} Pa·s) / ({s['d_pm_m']:.6f} m · {self.rho_f:.1f} kg/m³) = {s['U_mf_ergun']:.6f} m/s\n"
+            f"   Σχετική απόκλιση = |{s['U_mf_exp']:.6f} - {s['U_mf_ergun']:.6f}| / {s['U_mf_ergun']:.6f} · 100% = {s['Umf_err_ergun_pct']:.2f}%\n\n"
+            f"vi. Θεωρητική U_mf μέσω συσχέτισης Wen & Yu:\n"
+            f"   Re_mf,WY = √(33.7² + 0.0408 · Ar) - 33.7 = √(1135.69 + 0.0408 · {s['Ar']:.2f}) - 33.7 = {s['Re_mf_wy']:.4f}\n"
+            f"   U_mf,WY = (Re_mf,WY · μ_f) / (d_pm · ρ_f) = ({s['Re_mf_wy']:.4f} · {self.mu_f:.4e} Pa·s) / ({s['d_pm_m']:.6f} m · {self.rho_f:.1f} kg/m³) = {s['U_mf_wy']:.6f} m/s\n\n"
+            f"vii. Κριτήριο ποιότητας ρευστοποίησης Romero & Johanson:\n"
+            f"   Fr_mf = U_mf,exp² / (g · d_pm) = ({s['U_mf_exp']:.6f} m/s)² / ({self.g:.2f} m/s² · {s['d_pm_m']:.6f} m) = {s['Fr_mf']:.5f}\n"
+            f"   Re_mf,exp = (d_pm · U_mf,exp · ρ_f) / μ_f = ({s['d_pm_m']:.6f} · {s['U_mf_exp']:.6f} · {self.rho_f:.1f}) / ({self.mu_f:.4e}) = {s['Re_mf_exp']:.4f}\n"
+            f"   K_RJ = Fr_mf · Re_mf,exp · [(ρ_s - ρ_f) / ρ_f] · (L₀ / D) = {s['Fr_mf']:.5f} · {s['Re_mf_exp']:.4f} · [({self.rho_s:.1f} - {self.rho_f:.1f}) / {self.rho_f:.1f}] · ({self.L0:.4f} / {self.D:.4f}) = {s['K_rj']:.3f}  →  {s['fluid_type']}"
+        )
 
     def generate_docx(self) -> io.BytesIO:
-        """Παράγει πλήρη τεχνική αναφορά Word (.docx) με αναλυτικό Παράρτημα."""
+        """Δημιουργεί το Word αποκλειστικά με μετρήσεις, αναλυτικούς υπολογισμούς, διαγράμματα και παράρτημα."""
         doc = Document()
         style = doc.styles["Normal"]
         style.font.name = "Calibri"
         style.font.size = Pt(11)
 
-        t1 = doc.add_heading("Εργαστήριο Χημικής Μηχανικής Ι", level=0)
-        t1.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        t2 = doc.add_heading("Άσκηση 3: Ρευστοστερεά Κλίνη", level=1)
-        t2.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        h_main = doc.add_heading("ΕΡΓΑΣΤΗΡΙΑΚΗ ΑΣΚΗΣΗ 3: ΡΕΥΣΤΟΣΤΕΡΕΑ ΚΛΙΝΗ", level=0)
+        h_main.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
-        s = self.summary
+        # 1. Πίνακες Πειραματικών Μετρήσεων
+        doc.add_heading("1. Πειραματικές Μετρήσεις", level=1)
+        if not self.sieve_df.empty:
+            doc.add_heading("Πίνακας 1: Κοκκομετρική Ανάλυση (Κοσκίνιση)", level=2)
+            s_out = pd.DataFrame({
+                "Άνοιγμα Κοσκίνου (mm)": self.sieve_df["Άνοιγμα Κοσκίνου (mm)"].map(lambda v: f"{v:.3f}"),
+                "Μάζα Συγκρατηθέντος (g)": self.sieve_df["Μάζα Συγκρατηθέντος (g)"].map(lambda v: f"{v:.2f}"),
+                "Κλάσμα Μάζας x_i (-)": self.sieve_df["Κλάσμα Μάζας x_i (-)"].map(lambda v: f"{v:.4f}"),
+                "Αθροιστικό Διερχόμενο (%)": self.sieve_df["Αθροιστικό Διερχόμενο (%)"].map(lambda v: f"{v:.2f}"),
+            })
+            self._add_styled_table(doc, s_out, font_size=8)
 
-        # 1. Σταθερές & Χαρακτηριστικά Συσκευής
-        doc.add_heading("1. Χαρακτηριστικά Συσκευής, Στερεών & Ρευστού", level=2)
-        specs = [
-            f"Διάμετρος στήλης: D = {self.c['D_cm']} cm = {self.D:.4f} m | Εμβαδόν διατομής: A = {self.A:.6f} m²",
-            f"Μάζα στερεών: m_s = {self.c['m_s_g']} g = {self.m_s:.4f} kg | Πυκνότητα στερεών: ρ_s = {self.rho_s:.1f} kg/m³",
-            f"Σφαιρικότητα σωματιδίων: φ_s = {self.phi_s:.3f} | Αντιπροσωπευτική διάμετρος: d_pm = {self.d_pm_mm:.4f} mm ({self.d_pm:.6e} m)",
-            f"Αρχικό ύψος σταθερής κλίνης: L_0 = {self.c['L0_cm']} cm ({self.L0:.4f} m) | Αρχικό πορώδες: ε_0 = {self.eps0:.4f}",
-            f"Ρευστό: ρ_f = {self.rho_f:.1f} kg/m³, μ_f = {self.mu_f:.6e} Pa·s | Δραστική πυκνότητα μανομέτρου: Δρ_man = {self.delta_rho_man:.1f} kg/m³",
-        ]
-        for item in specs:
-            doc.add_paragraph(item, style="List Bullet")
+        doc.add_heading("Πίνακας 2: Πειραματικές Μετρήσεις Ρευστοποίησης", level=2)
+        m_in = self.results_df[["Α/Α", "Παροχή Q (L/h)", "h1 (mm)", "h2 (mm)", "Δh (mm)", "Ύψος L (cm)"]].copy()
+        self._add_styled_table(doc, m_in, font_size=8)
 
-        # 2. Συγκεντρωτικός Πίνακας Κρίσιμων Αποτελεσμάτων
-        doc.add_heading("2. Συγκεντρωτικά Αποτελέσματα Ρευστοποίησης", level=2)
-        summary_table_df = pd.DataFrame([
-            {"Παράμετρος": "Πειραματική ελάχιστη ταχύτητα ρευστοαιώρησης U_mf,exp", "Τιμή": f"{s['U_mf_exp']:.6f} m/s"},
-            {"Παράμετρος": "Θεωρητική U_mf (Εξίσωση Ergun)", "Τιμή": f"{s['U_mf_ergun']:.6f} m/s (Απόκλιση: {s['Umf_err_ergun_pct']:.2f}%)"},
-            {"Παράμετρος": "Θεωρητική U_mf (Εμπειρική Wen & Yu)", "Τιμή": f"{s['U_mf_wy']:.6f} m/s"},
-            {"Παράμετρος": "Αριθμός Αρχιμήδη (Ar)", "Τιμή": f"{s['Ar']:.2f}"},
-            {"Παράμετρος": "Πειραματική πτώση πίεσης πλατό (ΔP_πλατό,exp)", "Τιμή": f"{s['dP_plateau_exp']:.2f} Pa"},
-            {"Παράμετρος": "Θεωρητική πτώση πίεσης ρευστοποίησης (ΔP_th)", "Τιμή": f"{s['dP_th']:.2f} Pa (Απόκλιση: {s['dP_err_pct']:.2f}%)"},
-            {"Παράμετρος": "Εκθέτης Richardson-Zaki (n) & Τερματική ταχύτητα (U_t,exp)", "Τιμή": f"n = {s['n_rz']:.3f}, U_t = {s['U_t_exp']:.5f} m/s (R² = {s['r2_rz']:.4f})"},
-            {"Παράμετρος": "Κριτήριο Romero & Johanson (K_RJ)", "Τιμή": f"K_RJ = {s['K_rj']:.3f} → {s['fluid_type']}"},
-        ])
-        self._add_styled_table(doc, summary_table_df)
+        # 2. Αναλυτικοί Υπολογισμοί
+        doc.add_heading("2. Αναλυτικοί Υπολογισμοί", level=1)
+        doc.add_paragraph(self._format_full_derivations())
 
         # 3. Διαγράμματα
-        doc.add_heading("3. Γραφικές Παραστάσεις", level=2)
+        doc.add_heading("3. Διαγράμματα", level=1)
         fig_main, fig_sieve = self.generate_plots()
         if fig_main is not None:
             buf1 = io.BytesIO()
             fig_main.savefig(buf1, format="png", dpi=300, bbox_inches="tight")
             plt.close(fig_main)
             buf1.seek(0)
-            doc.add_picture(buf1, width=Inches(6.4))
-
+            doc.add_picture(buf1, width=Inches(6.0))
         if fig_sieve is not None:
             buf2 = io.BytesIO()
             fig_sieve.savefig(buf2, format="png", dpi=300, bbox_inches="tight")
             plt.close(fig_sieve)
             buf2.seek(0)
-            doc.add_picture(buf2, width=Inches(5.6))
+            doc.add_picture(buf2, width=Inches(5.8))
 
-        # 4. Παράρτημα (Πλήρεις Πίνακες & Όλες οι Πράξεις)
+        # 4. Συγκεντρωτικός Πίνακας Αποτελεσμάτων
+        doc.add_heading("4. Συγκεντρωτικός Πίνακας Αποτελεσμάτων", level=1)
+        res_out = pd.DataFrame({
+            "Α/Α": self.results_df["Α/Α"],
+            "Παροχή Q (L/h)": self.results_df["Παροχή Q (L/h)"].map(lambda v: f"{v:.1f}"),
+            "U₀ (m/s)": self.results_df["U₀ (m/s)"].map(lambda v: f"{v:.5f}"),
+            "ΔP_πειρ (Pa)": self.results_df["ΔP_πειρ (Pa)"].map(lambda v: f"{v:.2f}"),
+            "Ύψος L (cm)": self.results_df["Ύψος L (cm)"].map(lambda v: f"{v:.2f}"),
+            "Πορώδες ε (-)": self.results_df["Πορώδες ε (-)"].map(lambda v: f"{v:.4f}"),
+            "Καθεστώς": self.results_df["Καθεστώς"],
+        })
+        self._add_styled_table(doc, res_out, font_size=8)
+
+        # Παράρτημα: Αναλυτικές πράξεις για τα υπόλοιπα σημεία παροχής
         doc.add_page_break()
-        doc.add_heading("Παράρτημα: Αναλυτικοί Πίνακες & Πράξεις Ανά Μέτρηση", level=1)
-
-        if not self.sieve_df.empty:
-            doc.add_heading("Α.1 Πίνακας Ανάλυσης Κοσκίνισης", level=2)
-            self._add_styled_table(doc, self.sieve_df)
-            doc.add_paragraph(
-                f"Αντιπροσωπευτική διάμετρος Sauter: d_pm = 1 / Σ(x_i / d_pi) = {self.d_pm_mm:.4f} mm = {self.d_pm:.6e} m"
-            )
-
-        doc.add_heading("Α.2 Συγκεντρωτικός Πίνακας Πειραματικών & Υπολογισμένων Μεγεθών", level=2)
-        display_df = self.results_df.copy()
-        display_df["Q (m³/s)"] = display_df["Q (m³/s)"].map(lambda v: f"{v:.4e}")
-        display_df["U (m/s)"] = display_df["U (m/s)"].map(lambda v: f"{v:.5f}")
-        display_df["ΔP_exp (Pa)"] = display_df["ΔP_exp (Pa)"].map(lambda v: f"{v:.2f}")
-        display_df["ΔP_Ergun (Pa)"] = display_df["ΔP_Ergun (Pa)"].map(lambda v: f"{v:.2f}")
-        display_df["Πορώδες ε"] = display_df["Πορώδες ε"].map(lambda v: f"{v:.4f}")
-        display_df["Re_p"] = display_df["Re_p"].map(lambda v: f"{v:.2f}")
-        self._add_styled_table(doc, display_df)
-
-        doc.add_heading("Α.3 Αναλυτικές Πράξεις Για Κάθε Μέτρηση Ξεχωριστά", level=2)
-        for _, r in self.results_df.iterrows():
-            p = doc.add_paragraph()
-            run_title = p.add_run(f"Μέτρηση #{int(r['Μέτρηση'])} ({r['Κατάσταση']}):\n")
-            run_title.bold = True
-            p.add_run(
-                f"  1) Q = ({r['Παροχή Q (L/h)']} L/h) / (1000 · 3600) = {r['Q (m³/s)']:.6e} m³/s\n"
-                f"  2) U = Q / A = {r['Q (m³/s)']:.6e} / {self.A:.6f} = {r['U (m/s)']:.5f} m/s\n"
-                f"  3) Δh = |{r['h1 (mm)']} - {r['h2 (mm)']}| = {r['Δh (mm)']:.1f} mm = {r['Δh (mm)']/1000.0:.4f} m\n"
-                f"  4) ΔP_exp = Δρ_man · g · Δh = {self.delta_rho_man:.1f} · {self.g} · {r['Δh (mm)']/1000.0:.4f} = {r['ΔP_exp (Pa)']:.2f} Pa\n"
-                f"  5) ΔP_Ergun (για L_0={self.L0:.3f} m, ε_0={self.eps0:.4f}) = {r['ΔP_Ergun (Pa)']:.2f} Pa\n"
-                f"  6) ε = 1 - (V_s / (A · L)) = 1 - ({self.V_s:.6e} / ({self.A:.6f} · {r['Ύψος L (cm)']/100.0:.4f})) = {r['Πορώδες ε']:.4f}\n"
-                f"  7) Re_p = (ρ_f · U · d_pm) / μ_f = ({self.rho_f} · {r['U (m/s)']:.5f} · {self.d_pm:.6e}) / {self.mu_f:.6e} = {r['Re_p']:.2f}"
-            )
+        doc.add_heading("Παράρτημα: Αναλυτικοί Υπολογισμοί Υπολοίπων Μετρήσεων Παροχής", level=1)
+        for _, r in self.results_df.iloc[1:].iterrows():
+            doc.add_paragraph(self._format_point_steps(r))
 
         out_buf = io.BytesIO()
         doc.save(out_buf)

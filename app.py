@@ -1,8 +1,9 @@
 import streamlit as st
 import pandas as pd
 from labs.lab3_fluidized_bed import FluidizedBedFinalReport
-from labs.lab7_heat_transfer import HeatTransferFinalReport
 from labs.lab5_heat_exchanger import HeatExchangerFinalReport
+from labs.lab7_heat_transfer import HeatTransferFinalReport
+
 st.set_page_config(page_title="ChemEng Labs", page_icon="⚗️", layout="wide")
 
 st.markdown("""
@@ -44,7 +45,7 @@ if st.session_state.current_page == "home":
             navigate_to("workspace", "lab7")
     with col3:
         if st.button("⚙️ Άσκηση 5: Εναλλάκτης Θερμότητας", use_container_width=True):
-    navigate_to("workspace", "lab5")
+            navigate_to("workspace", "lab5")
 
 
 # --- ΟΘΟΝΗ 2: WORKSPACE ---
@@ -292,9 +293,6 @@ elif st.session_state.current_page == "workspace":
                         st.code(rep7._format_measurement_steps(r), language="text")
 
     # =========================================================================
-    # ΑΣΚΗΣΗ 5
-    # =========================================================================
-    # =========================================================================
     # ΑΣΚΗΣΗ 5: ΕΝΑΛΛΑΚΤΗΣ ΘΕΡΜΟΤΗΤΑΣ
     # =========================================================================
     elif st.session_state.selected_lab == "lab5":
@@ -385,7 +383,6 @@ elif st.session_state.current_page == "workspace":
             out5 = st.session_state.lab5_out
             s5 = out5["summary"]
             res5_df = out5["res_df"]
-            rep5 = out5["report"]
 
             st.divider()
             h_col, dl_col = st.columns([3, 1])
@@ -415,7 +412,7 @@ elif st.session_state.current_page == "workspace":
             with tab1:
                 r0 = res5_df.iloc[0]
                 st.latex(r"\text{i. } \dot{Q}_h = " + f"{r0['Qh (W)']:.2f}" + r"\text{ W}, \quad \dot{Q}_c = " + f"{r0['Qc (W)']:.2f}" + r"\text{ W}, \quad \dot{Q}_{loss} = " + f"{r0['Qloss (W)']:.2f}" + r"\text{ W}")
-                st.latex(r"\text{ii. } \Delta T_{lm,CF} = " + f"{r0['ΔTlm,CF (°C)']:.2f}\;^\circ\text{C}, \quad F_G = {r0['FG']:.3f} \Rightarrow U_{tot,exp} = {r0['Utot,exp (W/m²·K)']:.2f}" + r"\text{ W/(m}^2\cdot\text{K)}")
+                st.latex(rf"\text{{ii. }} \Delta T_{{lm,CF}} = {r0['ΔTlm,CF (°C)']:.2f}\;^\circ\text{{C}}, \quad F_G = {r0['FG']:.3f} \Rightarrow U_{{tot,exp}} = {r0['Utot,exp (W/m²·K)']:.2f}\text{{ W/(m}}^2\cdot\text{{K)}}")
                 st.latex(r"\text{iii. } h_i = " + f"{r0['hi (W/m²·K)']:.2f}" + r"\text{ W/(m}^2\cdot\text{K)}, \quad h_o = " + f"{r0['ho (W/m²·K)']:.2f}" + r"\text{ W/(m}^2\cdot\text{K)}")
                 st.latex(r"\text{iv. } U_{tot,th} = " + f"{r0['Utot,th (W/m²·K)']:.2f}" + r"\text{ W/(m}^2\cdot\text{K)}")
                 st.latex(r"\text{v. } \frac{1}{h_{dirt}} = " + f"{r0['1/hdirt (m²·K/W)']:.6f}" + r"\text{ m}^2\text{K/W} \Rightarrow h_{dirt} = " + f"{r0['hdirt (W/m²·K)']:.1f}" + r"\text{ W/(m}^2\cdot\text{K)}")
