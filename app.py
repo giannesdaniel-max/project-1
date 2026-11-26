@@ -41,11 +41,17 @@ if st.session_state.current_page == "home":
         if st.button("🧪 Άσκηση 3: Ρευστοστερεά Κλίνη", use_container_width=True):
             navigate_to("workspace", "lab3")
     with col2:
-        if st.button("🔥 Άσκηση 7: Συντελεστής Μεταφοράς Θερμότητας", use_container_width=True):
-            navigate_to("workspace", "lab7")
-    with col3:
         if st.button("⚙️ Άσκηση 5: Εναλλάκτης Θερμότητας", use_container_width=True):
             navigate_to("workspace", "lab5")
+    with col3:
+        if st.button("🔥 Άσκηση 7: Συντελεστής Μεταφοράς Θερμότητας", use_container_width=True):
+            navigate_to("workspace", "lab7")
+
+    _, col4, col5, _ = st.columns([1, 2, 2, 1])
+    with col4:
+        st.button("🚧 Άσκηση X: Υπό Κατασκευή", use_container_width=True, disabled=True)
+    with col5:
+        st.button("🚧 Άσκηση Y: Υπό Κατασκευή", use_container_width=True, disabled=True)
 
 
 # --- ΟΘΟΝΗ 2: WORKSPACE ---
@@ -219,6 +225,9 @@ elif st.session_state.current_page == "workspace":
                 st.warning("Συμπλήρωσε τουλάχιστον μία έγκυρη γραμμή μετρήσεων.")
                 st.session_state.lab7_out = None
             else:
+                bad_dt7 = res7_df[res7_df["Ts - Ta (°C)"] <= 0]
+                if not bad_dt7.empty:
+                    st.warning(f"⚠️ {len(bad_dt7)} μέτρηση(-εις) με Ts ≤ Ta — ο πειραματικός h_πειρ ορίστηκε σε 0 για αυτές.")
                 fig1, fig2 = rep7.generate_plots()
                 st.session_state.lab7_out = {
                     "report": rep7,
@@ -370,6 +379,9 @@ elif st.session_state.current_page == "workspace":
                 st.warning("Συμπλήρωσε τουλάχιστον μία έγκυρη γραμμή μόνιμης κατάστασης.")
                 st.session_state.lab5_out = None
             else:
+                bad_dt5 = res5_df[(res5_df["ΔT1 (°C)"] <= 0) | (res5_df["ΔT2 (°C)"] <= 0)]
+                if not bad_dt5.empty:
+                    st.warning(f"⚠️ {len(bad_dt5)} μέτρηση(-εις) με αρνητική/μηδενική ΔΤ — ελέγξτε τις θερμοκρασίες εισόδου/εξόδου.")
                 fig_trans = rep5.generate_plots()
                 st.session_state.lab5_out = {
                     "report": rep5,

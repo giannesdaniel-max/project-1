@@ -3,9 +3,8 @@ import math
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-from docx import Document
-from docx.shared import Inches, Pt
-from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.shared import Inches
+from utils.docx_helpers import add_styled_table, create_lab_document
 
 
 class FluidizedBedFinalReport:
@@ -227,27 +226,6 @@ class FluidizedBedFinalReport:
 
         return fig_main, fig_sieve
 
-    def _add_styled_table(self, doc: Document, df: pd.DataFrame, font_size: int = 8):
-        table = doc.add_table(rows=1, cols=len(df.columns))
-        table.style = "Table Grid"
-        hdr_cells = table.rows[0].cells
-        for i, col_name in enumerate(df.columns):
-            hdr_cells[i].text = str(col_name)
-            for p in hdr_cells[i].paragraphs:
-                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                for run in p.runs:
-                    run.bold = True
-                    run.font.size = Pt(font_size)
-
-        for _, row in df.iterrows():
-            row_cells = table.add_row().cells
-            for i, col_name in enumerate(df.columns):
-                row_cells[i].text = str(row[col_name])
-                for p in row_cells[i].paragraphs:
-                    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                    for run in p.runs:
-                        run.font.size = Pt(font_size)
-
     def _format_point_steps(self, r: pd.Series) -> str:
         return (
             f"• Πείραμα #{int(r['Α/Α'])} (Q = {r['Παροχή Q (L/h)']:.1f} L/h, h1 = {r['h1 (mm)']:.1f} mm, h2 = {r['h2 (mm)']:.1f} mm, L = {r['Ύψος L (cm)']:.2f} cm):\n"
@@ -305,13 +283,7 @@ class FluidizedBedFinalReport:
 
     def generate_docx(self) -> io.BytesIO:
         """Δημιουργεί το Word αποκλειστικά με μετρήσεις, αναλυτικούς υπολογισμούς, διαγράμματα και παράρτημα."""
-        doc = Document()
-        style = doc.styles["Normal"]
-        style.font.name = "Calibri"
-        style.font.size = Pt(11)
-
-        h_main = doc.add_heading("ΕΡΓΑΣΤΗΡΙΑΚΗ ΑΣΚΗΣΗ 3: ΡΕΥΣΤΟΣΤΕΡΕΑ ΚΛΙΝΗ", level=0)
-        h_main.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        doc = create_lab_document("ΕΡΓΑΣΤΗΡΙΑΚΗ ΑΣΚΗΣΗ 3: ΡΕΥΣΤΟΣΤΕΡΕΑ ΚΛΙΝΗ")
 
         # 1. Πίνακες Πειραματικών Μετρήσεων
         doc.add_heading("1. Πειραματικές Μετρήσεις", level=1)
@@ -323,11 +295,11 @@ class FluidizedBedFinalReport:
                 "Κλάσμα Μάζας x_i (-)": self.sieve_df["Κλάσμα Μάζας x_i (-)"].map(lambda v: f"{v:.4f}"),
                 "Αθροιστικό Διερχόμενο (%)": self.sieve_df["Αθροιστικό Διερχόμενο (%)"].map(lambda v: f"{v:.2f}"),
             })
-            self._add_styled_table(doc, s_out, font_size=8)
+            add_styled_table(doc, s_out, font_size=8)
 
         doc.add_heading("Πίνακας 2: Πειραματικές Μετρήσεις Ρευστοποίησης", level=2)
         m_in = self.results_df[["Α/Α", "Παροχή Q (L/h)", "h1 (mm)", "h2 (mm)", "Δh (mm)", "Ύψος L (cm)"]].copy()
-        self._add_styled_table(doc, m_in, font_size=8)
+        add_styled_table(doc, m_in, font_size=8)
 
         # 2. Αναλυτικοί Υπολογισμοί
         doc.add_heading("2. Αναλυτικοί Υπολογισμοί", level=1)
@@ -360,7 +332,7 @@ class FluidizedBedFinalReport:
             "Πορώδες ε (-)": self.results_df["Πορώδες ε (-)"].map(lambda v: f"{v:.4f}"),
             "Καθεστώς": self.results_df["Καθεστώς"],
         })
-        self._add_styled_table(doc, res_out, font_size=8)
+        add_styled_table(doc, res_out, font_size=8)
 
         # Παράρτημα: Αναλυτικές πράξεις για τα υπόλοιπα σημεία παροχής
         doc.add_page_break()

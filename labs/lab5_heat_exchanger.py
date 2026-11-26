@@ -3,9 +3,8 @@ import math
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-from docx import Document
-from docx.shared import Inches, Pt
-from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.shared import Inches
+from utils.docx_helpers import add_styled_table, create_lab_document
 
 
 class HeatExchangerFinalReport:
@@ -358,27 +357,6 @@ class HeatExchangerFinalReport:
 
         return fig_trans
 
-    def _add_styled_table(self, doc: Document, df: pd.DataFrame, font_size: int = 8):
-        table = doc.add_table(rows=1, cols=len(df.columns))
-        table.style = "Table Grid"
-        hdr_cells = table.rows[0].cells
-        for i, col_name in enumerate(df.columns):
-            hdr_cells[i].text = str(col_name)
-            for p in hdr_cells[i].paragraphs:
-                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                for run in p.runs:
-                    run.bold = True
-                    run.font.size = Pt(font_size)
-
-        for _, row in df.iterrows():
-            row_cells = table.add_row().cells
-            for i, col_name in enumerate(df.columns):
-                row_cells[i].text = str(row[col_name])
-                for p in row_cells[i].paragraphs:
-                    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                    for run in p.runs:
-                        run.font.size = Pt(font_size)
-
     def _format_steady_steps(self, r: pd.Series) -> str:
         """Επιστρέφει όλα τα βήματα i–vi με πλήρη αλγεβρική μορφή, αντικατάσταση αριθμών και μονάδες."""
         hdirt_str = f"{r['hdirt (W/m²·K)']:.2f} W/(m²·K)" if math.isfinite(r["hdirt (W/m²·K)"]) else "∞"
@@ -448,29 +426,23 @@ class HeatExchangerFinalReport:
 
     def generate_docx(self) -> io.BytesIO:
         """Δημιουργεί το Word αποκλειστικά με τα εργαστηριακά δεδομένα, τους υπολογισμούς, τους πίνακες και τα διαγράμματα."""
-        doc = Document()
-        style = doc.styles["Normal"]
-        style.font.name = "Calibri"
-        style.font.size = Pt(11)
+        doc = create_lab_document("ΕΡΓΑΣΤΗΡΙΑΚΗ ΑΣΚΗΣΗ 5: ΕΝΑΛΛΑΚΤΗΣ ΘΕΡΜΟΤΗΤΑΣ")
 
         s = self.summary
         t_ss_txt = f"{s['t_ss']:.0f} min" if s.get("t_ss") is not None else "—"
-
-        h_main = doc.add_heading("ΕΡΓΑΣΤΗΡΙΑΚΗ ΑΣΚΗΣΗ 5: ΕΝΑΛΛΑΚΤΗΣ ΘΕΡΜΟΤΗΤΑΣ", level=0)
-        h_main.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
         # 1. Πίνακες Πειραματικών Μετρήσεων
         doc.add_heading("1. Πειραματικές Μετρήσεις", level=1)
         if not self.trans_df.empty:
             doc.add_heading("Πίνακας 1: Πείραμα Μεταβατικής Κατάστασης", level=2)
-            self._add_styled_table(doc, self.trans_df, font_size=8)
+            add_styled_table(doc, self.trans_df, font_size=8)
 
         doc.add_heading("Πίνακας 2: Πείραμα Μόνιμης Κατάστασης", level=2)
         t_steady_in = self.results_df[[
             "Αριθμός πειράματος", "Thot,in (°C)", "Thot,out (°C)", "Tcold,in (°C)", "Tcold,out (°C)",
             "Qhot (L/hr)", "Qcold (L/hr)", "ΔPt,exp (bar)", "ΔPs,exp (bar)", "W (kW)"
         ]].copy()
-        self._add_styled_table(doc, t_steady_in, font_size=8)
+        add_styled_table(doc, t_steady_in, font_size=8)
 
         # 2. Διάγραμμα Μεταβατικής Κατάστασης
         doc.add_heading("2. Διάγραμμα Μεταβατικής Κατάστασης", level=1)
@@ -501,7 +473,7 @@ class HeatExchangerFinalReport:
             "ΔPt,th (Pa)": self.results_df["ΔPt,th (Pa)"].map(lambda v: f"{v:.2f}"),
             "ΔPs,th (Pa)": self.results_df["ΔPs,th (Pa)"].map(lambda v: f"{v:.2f}"),
         })
-        self._add_styled_table(doc, t_res, font_size=8)
+        add_styled_table(doc, t_res, font_size=8)
 
         # Παράρτημα (σε νέα σελίδα)
         doc.add_page_break()
@@ -517,7 +489,7 @@ class HeatExchangerFinalReport:
             "jH,s": self.results_df["jH,s"].map(lambda v: f"{v:.2f}"),
             "ho (W/m²·K)": self.results_df["ho (W/m²·K)"].map(lambda v: f"{v:.2f}"),
         })
-        self._add_styled_table(doc, app_df, font_size=8)
+        add_styled_table(doc, app_df, font_size=8)
 
         other_rows = self.results_df[self.results_df["Αριθμός πειράματος"] != self.rep_idx]
         if not other_rows.empty:

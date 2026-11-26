@@ -3,9 +3,8 @@ import math
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-from docx import Document
-from docx.shared import Inches, Pt
-from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.shared import Inches
+from utils.docx_helpers import add_styled_table, create_lab_document
 
 
 class HeatTransferFinalReport:
@@ -231,27 +230,6 @@ class HeatTransferFinalReport:
 
         return fig1, fig2
 
-    def _add_styled_table(self, doc: Document, df: pd.DataFrame, font_size: int = 9):
-        table = doc.add_table(rows=1, cols=len(df.columns))
-        table.style = "Table Grid"
-        hdr_cells = table.rows[0].cells
-        for i, col_name in enumerate(df.columns):
-            hdr_cells[i].text = str(col_name)
-            for p in hdr_cells[i].paragraphs:
-                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                for run in p.runs:
-                    run.bold = True
-                    run.font.size = Pt(font_size)
-
-        for _, row in df.iterrows():
-            row_cells = table.add_row().cells
-            for i, col_name in enumerate(df.columns):
-                row_cells[i].text = str(row[col_name])
-                for p in row_cells[i].paragraphs:
-                    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                    for run in p.runs:
-                        run.font.size = Pt(font_size)
-
     def _format_measurement_steps(self, r: pd.Series) -> str:
         """Επιστρέφει τα βήματα i–vii με τη σειρά του PDF και πλήρη αντικατάσταση αριθμών."""
         V = r["V (Volt)"]
@@ -293,18 +271,12 @@ class HeatTransferFinalReport:
 
     def generate_docx(self) -> io.BytesIO:
         """Δημιουργεί το Word αποκλειστικά με τις μετρήσεις, τους υπολογισμούς (i–ix), τα διαγράμματα και τον πίνακα αποτελεσμάτων."""
-        doc = Document()
-        style = doc.styles["Normal"]
-        style.font.name = "Calibri"
-        style.font.size = Pt(11)
-
-        h_main = doc.add_heading("ΕΡΓΑΣΤΗΡΙΑΚΗ ΑΣΚΗΣΗ 7: ΣΥΝΤΕΛΕΣΤΗΣ ΜΕΤΑΦΟΡΑΣ ΘΕΡΜΟΤΗΤΑΣ", level=0)
-        h_main.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        doc = create_lab_document("ΕΡΓΑΣΤΗΡΙΑΚΗ ΑΣΚΗΣΗ 7: ΣΥΝΤΕΛΕΣΤΗΣ ΜΕΤΑΦΟΡΑΣ ΘΕΡΜΟΤΗΤΑΣ")
 
         # 1. Πίνακας Πειραματικών Μετρήσεων
         doc.add_heading("1. Πίνακας Πειραματικών Μετρήσεων", level=1)
         t_meas_df = self.results_df[["Αριθμός πειράματος", "Σειρά Πειράματος", "V (Volt)", "ΔP (mmH2O)", "Ta (°C)", "Ts (°C)"]].copy()
-        self._add_styled_table(doc, t_meas_df, font_size=9)
+        add_styled_table(doc, t_meas_df, font_size=9)
 
         # 2. Υπολογισμοί (i–ix)
         doc.add_heading("2. Υπολογισμοί", level=1)
@@ -341,7 +313,7 @@ class HeatTransferFinalReport:
             "h_πειρ (W/m² °C)": self.results_df["h_πειρ (W/m² °C)"].map(lambda v: f"{v:.3f}"),
             "h_θεωρ (W/m² °C)": self.results_df["h_θεωρ (W/m² °C)"].map(lambda v: f"{v:.3f}"),
         })
-        self._add_styled_table(doc, t_res_df, font_size=9)
+        add_styled_table(doc, t_res_df, font_size=9)
 
         # Παράρτημα (σε νέα σελίδα)
         doc.add_page_break()
@@ -355,7 +327,7 @@ class HeatTransferFinalReport:
             "N_Nu": self.results_df["N_Nu"].map(lambda v: f"{v:.3f}"),
             "Απόκλιση (%)": self.results_df["Απόκλιση (%)"].map(lambda v: f"{v:.2f}%"),
         })
-        self._add_styled_table(doc, prop_df, font_size=9)
+        add_styled_table(doc, prop_df, font_size=9)
         doc.add_paragraph("\n")
 
         other_rows = self.results_df[self.results_df["Αριθμός πειράματος"] != self.rep_idx]
