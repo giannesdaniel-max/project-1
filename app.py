@@ -3,6 +3,7 @@ import pandas as pd
 from labs.lab3_fluidized_bed import FluidizedBedFinalReport
 from labs.lab5_heat_exchanger import HeatExchangerFinalReport
 from labs.lab7_heat_transfer import HeatTransferFinalReport
+from utils.ai_reviewer import review_lab_results
 
 st.set_page_config(page_title="ChemEng Labs", page_icon="⚗️", layout="wide")
 
@@ -19,6 +20,9 @@ for key, default in [
     ("lab3_out", None),
     ("lab5_out", None),
     ("lab7_out", None),
+    ("lab3_ai_review", None),
+    ("lab5_ai_review", None),
+    ("lab7_ai_review", None),
 ]:
     if key not in st.session_state:
         st.session_state[key] = default
@@ -29,6 +33,21 @@ def navigate_to(page: str, lab_id: str | None = None):
     if lab_id is not None:
         st.session_state.selected_lab = lab_id
     st.rerun()
+
+
+def _render_ai_review_section(lab_key: str, lab_title: str, summary: dict):
+    st.divider()
+    if st.button("🤖 Τεχνικός Σχολιασμός Αποτελεσμάτων", key=f"{lab_key}_ai_btn", use_container_width=True):
+        with st.spinner("Ανάλυση αποτελεσμάτων από Gemini..."):
+            st.session_state[f"{lab_key}_ai_review"] = review_lab_results(lab_title, summary)
+
+    review_state = st.session_state.get(f"{lab_key}_ai_review")
+    if review_state is not None:
+        ok, msg = review_state
+        if ok:
+            st.info(msg)
+        else:
+            st.warning(msg)
 
 
 # --- ΟΘΟΝΗ 1: ΑΡΧΙΚΗ ---
@@ -111,6 +130,7 @@ elif st.session_state.current_page == "workspace":
             edited_meas = st.data_editor(default_meas, num_rows="dynamic", use_container_width=True, key="meas_ed")
 
         if st.button("🚀 Εκτέλεση Υπολογισμών (Άσκηση 3)", type="primary", use_container_width=True):
+            st.session_state.lab3_ai_review = None
             constants = {
                 "D_cm": D_cm, "L0_cm": L0_cm, "m_s_g": m_s_g, "rho_s": rho_s,
                 "phi_s": phi_s, "rho_f": rho_f, "mu_f_mPas": mu_f_mPas,
@@ -165,6 +185,8 @@ elif st.session_state.current_page == "workspace":
                 if not out["sieve_df"].empty:
                     st.dataframe(out["sieve_df"], use_container_width=True, hide_index=True)
 
+            _render_ai_review_section("lab3", "Άσκηση 3: Ρευστοστερεά Κλίνη", s)
+
     # =========================================================================
     # ΑΣΚΗΣΗ 7: ΣΥΝΤΕΛΕΣΤΗΣ ΜΕΤΑΦΟΡΑΣ ΘΕΡΜΟΤΗΤΑΣ
     # =========================================================================
@@ -214,6 +236,7 @@ elif st.session_state.current_page == "workspace":
         )
 
         if st.button("🚀 Εκτέλεση Υπολογισμών (Άσκηση 7)", type="primary", use_container_width=True):
+            st.session_state.lab7_ai_review = None
             constants7 = {
                 "D_mm": D_mm, "L_mm": L_mm, "R_ohm": R_ohm,
                 "p_amb": p_amb, "rep_meas_num": rep_meas_num,
@@ -301,6 +324,8 @@ elif st.session_state.current_page == "workspace":
                     with st.expander(f"Πείραμα #{int(r['Αριθμός πειράματος'])} ({r['Σειρά Πειράματος']})"):
                         st.code(rep7._format_measurement_steps(r), language="text")
 
+            _render_ai_review_section("lab7", "Άσκηση 7: Συντελεστής Μεταφοράς Θερμότητας", s7)
+
     # =========================================================================
     # ΑΣΚΗΣΗ 5: ΕΝΑΛΛΑΚΤΗΣ ΘΕΡΜΟΤΗΤΑΣ
     # =========================================================================
@@ -366,6 +391,7 @@ elif st.session_state.current_page == "workspace":
             edited_steady = st.data_editor(default_steady, num_rows="dynamic", use_container_width=True, key="lab5_steady_ed")
 
         if st.button("🚀 Εκτέλεση Υπολογισμών (Άσκηση 5)", type="primary", use_container_width=True):
+            st.session_state.lab5_ai_review = None
             constants5 = {
                 "Ds_cm": Ds_cm, "B_cm": B_cm, "n_baffle_spaces": n_baffle_spaces, "PT_cm": PT_cm,
                 "dti_cm": dti_cm, "dto_cm": dto_cm, "k_wall_imp": k_wall_imp, "pitch_type": pitch_type,
@@ -441,3 +467,5 @@ elif st.session_state.current_page == "workspace":
             with tab4:
                 cols_app = ["Αριθμός πειράματος", "Re_t", "Pr_t", "jH,t", "hi (W/m²·K)", "Re_s", "Pr_s", "jH,s", "ho (W/m²·K)", "ft (ft²/in²)", "fs (ft²/in²)"]
                 st.dataframe(res5_df[cols_app], use_container_width=True, hide_index=True)
+
+            _render_ai_review_section("lab5", "Άσκηση 5: Εναλλάκτης Θερμότητας (Κελύφους–Αυλών 1-2)", s5)
