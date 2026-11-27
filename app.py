@@ -487,10 +487,12 @@ elif st.session_state.current_page == "workspace":
             eq_t_vap = c3.number_input("Θερμ. ατμού T_vapor (°C)", value=23.0, step=0.5)
             eq_p_barom = c4.number_input("Βαρομετρική πίεση P_barom (hPa)", value=1022.0, min_value=500.0, step=1.0)
 
-            c5, c6, c7 = st.columns([1, 1, 2])
+            c5, c6, c7, c8, c9 = st.columns([1, 1, 1, 1, 2])
             p1_gauge_kpa = c5.number_input("Πίεση βρασμού P₁_gauge (kPa)", value=30.0, step=1.0)
             q_crit_watt = c6.number_input("Κρίσιμη ισχύς Q̇_crit (W)", value=300.0, min_value=1.0, step=5.0)
-            chf_p_str = c7.text_input(
+            q_first_bubble_w = c7.number_input("Ισχύς 1ης φυσαλίδας [W]", value=31.0, min_value=0.0, step=1.0)
+            q_film_boiling_w = c8.number_input("Ισχύς μετάβασης σε βρασμό υμένα [W]", value=301.0, min_value=0.0, step=1.0)
+            chf_p_str = c9.text_input(
                 "Πιέσεις κορεσμού για q̇_max (kPa, διαχωρισμένες με κόμμα)",
                 value="60.0, 100.0, 140.0, 180.0, 240.0, 300.0",
             )
@@ -539,6 +541,8 @@ elif st.session_state.current_page == "workspace":
                 "t_liquid_c": eq_t_liq,
                 "t_vapor_c": eq_t_vap,
                 "p_barom_hpa": eq_p_barom,
+                "q_first_bubble_w": q_first_bubble_w,
+                "q_film_boiling_w": q_film_boiling_w,
             }
             cond_data = {
                 "p_gauge_kpa": cond_p_gauge,
@@ -571,7 +575,7 @@ elif st.session_state.current_page == "workspace":
             out2 = st.session_state.lab2_out
             lab2 = out2["lab"]
 
-            for w_msg in lab2.warnings:
+            for w_msg in lab2.validate_physical_bounds():
                 st.warning(f"⚠️ {w_msg}")
 
             st.divider()
