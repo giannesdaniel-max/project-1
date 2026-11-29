@@ -2,8 +2,8 @@
 
 import pandas as pd
 from docx import Document
-from docx.shared import Pt
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.shared import Pt
 
 
 def add_styled_table(doc: Document, df: pd.DataFrame, font_size: int = 8):

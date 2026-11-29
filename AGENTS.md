@@ -1,24 +1,13 @@
-# Project Blueprint: ChemEng Labs (labapp)
+# Project Rules — ChemEng Lab App
 
-## 1. Όραμα & Κατεύθυνση Project
-- Εφαρμογή Streamlit για τα Εργαστήρια Χημικής Μηχανικής (ΑΠΘ), σχεδιασμένη για παραγωγή έτοιμων εργαστηριακών αναφορών (`.docx`) και μελλοντική διάθεση σε συμφοιτητές μέσω Streamlit Community Cloud.
-- **Τρέχουσα Κατάσταση (Milestone 2):** Ολοκληρωμένες και επαληθευμένες μαθηματικά οι Ασκήσεις 3 (`labs/lab3_fluidized_bed.py`), 5 (`labs/lab5_heat_exchanger.py`) και 7 (`labs/lab7_heat_transfer.py`).
-- **Επόμενα Βήματα (Roadmap):**
-  1. Βελτιστοποίηση ποιότητας κώδικα, χειρισμός ακραίων τιμών (edge cases) και αναβάθμιση UI ώστε να υποστηρίζει ομοιόμορφα 5 εργαστήρια.
-  2. Σύνδεση Gemini API (`utils/ai_reviewer.py`) μέσω `GEMINI_API_KEY` από το `.env` για προαιρετικό τεχνικό σχολιασμό αποτελεσμάτων.
-  3. Προσθήκη 2 ακόμη εργαστηριακών ασκήσεων με την ίδια ακριβώς αρχιτεκτονική.
-  4. Ασφαλές deployment στο Streamlit Cloud με κωδικό πρόσβασης (via `st.secrets`) για προστασία του API quota.
+## Protected Modules (Do NOT alter formulas or constants unless requested)
+- `labs/lab2_boiling_condensation.py`: NIST R-141b table, Rohsenow, CHF, U-coil, H655 limits (`T_s <= 160 °C`, `P_gauge <= 220 kPa`).
+- `labs/lab3_*.py`, `labs/lab5_*.py`, `labs/lab7_*.py`: Verified thermodynamic/transport calculations.
+- `utils/docx_helpers.py` & `utils/ai_reviewer.py`: Shared Word styling and Gemini API wrapper.
 
-## 2. Αυστηροί Κανόνες Μηχανικής & Αναφορών (.docx)
-- **Μαθηματική Ακεραιότητα:** ΜΗΝ τροποποιείς τους επαληθευμένους τύπους, τις εμπειρικές συσχετίσεις (Ergun, Wen-Yu, Kern, Dittus-Boelter/Nu) ή τις γεωμετρικές σταθερές των Ασκήσεων 3, 5 και 7 χωρίς ρητή έγκριση.
-- **Μονάδες:** Αυστηρή χρήση SI σε όλους τους εσωτερικούς υπολογισμούς.
-- **Δομή Word (`.docx`):**
-  - Περιλαμβάνει ΜΟΝΟ: Πίνακες Μετρήσεων, Αναλυτικούς Υπολογισμούς, Διαγράμματα, Συγκεντρωτικό Πίνακα Αποτελεσμάτων και Παράρτημα.
-  - Απαγορεύονται εισαγωγές, θεωρητικό υπόβαθρο, ονόματα/ΑΕΜ ή βιβλιογραφία.
-  - Κάθε πράξη πρέπει να γράφεται πλήρως: `Αλγεβρικός Τύπος = Αντικατάσταση Αριθμών με Μονάδες = Αποτέλεσμα`.
-  - Το αντιπροσωπευτικό πείραμα μπαίνει στο κυρίως σώμα,αν υπαρχουν επαναλαμβανομενες πραξεις γινονται στο παραδτημα εκτος απο την πρωτη η οποια μενει στο κυριο μερος και στο παραρτημα αναλυτικα γραμμενα ολα, επισης ολοι οι υπολογισμοι γινονται με την σειρα που προκυπτει απο το pdf του εργαστηριου αναλυτικοτατα
-
-## 3. Τεχνικοί Κανόνες & Ασφάλεια
-- Τρέχε πάντα εντολές μέσω του τοπικού `.venv` (`python -m streamlit run app.py`).
-- Μην διαβάζεις, μην εκτυπώνεις και μην ενσωματώνεις ποτέ τιμές από το `.env`. Χρησιμοποίησε αποκλειστικά `os.getenv("GEMINI_API_KEY")`.
-- Κράτα ενημερωμένο το `requirements.txt` για το Streamlit Cloud deployment.
+## Mandatory Engineering & Code Standards
+- Always use SI units in calculations (`Pa`, `K`, `m`, `m³/s`, `W`) and convert explicitly from raw readings.
+- Include `validate_physical_bounds()` in every lab class to catch sensor/unit inconsistencies before calculation.
+- Always call `plt.close(fig)` immediately after saving a figure to `BytesIO` to prevent RAM leaks on Streamlit Cloud.
+- Never hardcode API keys or read `.env` directly inside `labs/` or `views/`.
+- Keep `app.py` minimal (<100 lines); place per-lab Streamlit UI inside `views/`.

@@ -1,9 +1,11 @@
 import io
 import math
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
 from docx.shared import Inches
+
 from utils.docx_helpers import add_styled_table, create_lab_document
 
 

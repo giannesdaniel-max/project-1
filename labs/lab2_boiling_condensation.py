@@ -1,11 +1,12 @@
 import io
 import math
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
 from docx.shared import Inches
-from utils.docx_helpers import add_styled_table, create_lab_document
 
+from utils.docx_helpers import add_styled_table, create_lab_document
 
 # Πίνακας κορεσμού Forane 141b (R-141b) — Πηγή: NIST Chemistry WebBook (Παράρτημα Β)
 _NIST_R141B = pd.DataFrame([

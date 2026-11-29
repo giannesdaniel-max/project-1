@@ -33,7 +33,7 @@ def _get_api_key() -> str | None:
         secret_val = st.secrets.get("GEMINI_API_KEY")
         if secret_val and str(secret_val).strip():
             return str(secret_val).strip()
-    except Exception:
+    except Exception:  # noqa: S110, BLE001
         pass
 
     return None
@@ -48,7 +48,9 @@ def review_lab_results(lab_name: str, summary: dict) -> tuple[bool, str]:
             "Δεν βρέθηκε έγκυρο `GEMINI_API_KEY` (ούτε στο `.env` ούτε στα `st.secrets`).",
         )
 
-    summary_json = json.dumps(summary, default=_json_default, ensure_ascii=False, indent=2)
+    summary_json = json.dumps(
+        summary, default=_json_default, ensure_ascii=False, indent=2
+    )
     prompt = (
         f"Είσαι αυστηρός επιβλέπων Χημικός Μηχανικός σε εργαστήριο ΑΠΘ.\n"
         f"Αξιολόγησε τα παρακάτω συνοπτικά αποτελέσματα για το εργαστήριο «{lab_name}»:\n\n"
@@ -70,14 +72,23 @@ def review_lab_results(lab_name: str, summary: dict) -> tuple[bool, str]:
         if not text:
             return False, "Το Gemini API δεν επέστρεψε κείμενο σχολιασμού."
         return True, text
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         err_msg = str(exc)
         err_lower = err_msg.lower()
-        if "429" in err_msg or "resource_exhausted" in err_lower or "quota" in err_lower:
+        if (
+            "429" in err_msg
+            or "resource_exhausted" in err_lower
+            or "quota" in err_lower
+        ):
             return (
                 False,
                 "Εξαντλήθηκε το quota του Gemini API (429 / Resource Exhausted). Δοκιμάστε ξανά αργότερα.",
             )
-        if "401" in err_msg or "403" in err_msg or "api_key_invalid" in err_lower or "api key" in err_lower:
+        if (
+            "401" in err_msg
+            or "403" in err_msg
+            or "api_key_invalid" in err_lower
+            or "api key" in err_lower
+        ):
             return False, "Μη έγκυρο `GEMINI_API_KEY` ή σφάλμα αυθεντικοποίησης."
         return False, f"Σφάλμα επικοινωνίας με το Gemini API: {err_msg}"
