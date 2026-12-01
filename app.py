@@ -1,7 +1,7 @@
 import streamlit as st
 
 from utils.ai_reviewer import review_lab_results
-from views import lab2_ui, lab3_ui, lab5_ui, lab7_ui
+from views import lab2_ui, lab3_ui, lab5_ui, lab6_ui, lab7_ui
 
 st.set_page_config(page_title="ChemEng Labs", page_icon="⚗️", layout="wide")
 
@@ -14,13 +14,19 @@ st.markdown("""
 
 for key, default in [
     ("current_page", "home"), ("selected_lab", None),
-    ("lab2_out", None), ("lab3_out", None), ("lab5_out", None), ("lab7_out", None),
-    ("lab2_ai_review", None), ("lab3_ai_review", None), ("lab5_ai_review", None), ("lab7_ai_review", None),
+    ("lab2_out", None), ("lab3_out", None), ("lab5_out", None), ("lab6_out", None), ("lab7_out", None),
+    ("lab2_ai_review", None), ("lab3_ai_review", None), ("lab5_ai_review", None), ("lab6_ai_review", None), ("lab7_ai_review", None),
 ]:
     if key not in st.session_state:
         st.session_state[key] = default
 
-LAB_VIEWS = {"lab2": lab2_ui, "lab3": lab3_ui, "lab5": lab5_ui, "lab7": lab7_ui}
+LAB_VIEWS = {
+    "lab2": lab2_ui,
+    "lab3": lab3_ui,
+    "lab5": lab5_ui,
+    "lab6": lab6_ui,
+    "lab7": lab7_ui,
+}
 
 
 def navigate_to(page: str, lab_id: str | None = None):
@@ -70,7 +76,8 @@ if st.session_state.current_page == "home":
         if st.button("🔥 Άσκηση 2: Βρασμός & Συμπύκνωση", use_container_width=True):
             navigate_to("workspace", "lab2")
     with col5:
-        st.button("🚧 Άσκηση Y: Υπό Κατασκευή", use_container_width=True, disabled=True)
+        if st.button("💧 Άσκηση 6: Μηχανική Ρευστών & Αντλίες", use_container_width=True):
+            navigate_to("workspace", "lab6")
 
 elif st.session_state.current_page == "workspace":
     st.button("⬅ Επιστροφή στην Αρχική", on_click=navigate_to, args=("home",))
