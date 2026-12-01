@@ -6,7 +6,13 @@ import numpy as np
 import pandas as pd
 from docx.shared import Inches
 
-from utils.docx_helpers import add_styled_table, create_lab_document
+from utils.docx_helpers import (
+    add_formatted_heading,
+    add_formatted_paragraph,
+    add_styled_table,
+    create_lab_document,
+)
+from utils.security import validate_dataframe_bounds
 
 
 class HeatExchangerFinalReport:
@@ -177,6 +183,9 @@ class HeatExchangerFinalReport:
                 dPs_exp_bar = float(row["ΔPs,exp (bar)"])
                 W_kW = float(row["W (kW)"])
 
+                if Qh_Lhr <= 0 or Qc_Lhr <= 0 or (Th_in == 0 and Th_out == 0 and Tc_in == 0 and Tc_out == 0):
+                    continue
+
                 FG_ov = float(row.get("FG_manual", 0.0) or 0.0)
                 jHt_ov = float(row.get("jHt_manual", 0.0) or 0.0)
                 jHs_ov = float(row.get("jHs_manual", 0.0) or 0.0)
@@ -224,13 +233,13 @@ class HeatExchangerFinalReport:
                 ho = jH_s * (k_c / self.de) * (Pr_s ** (1.0 / 3.0))
 
                 # iv. Θεωρητικός ολικός συντελεστής μεταφοράς θερμότητας Utot,th
-                R_tube = (1.0 / hi) * (self.dto / self.dti)
+                R_tube = (1.0 / max(hi, 1e-12)) * (self.dto / self.dti)
                 R_wall = (self.xw / self.k_wall) * (self.dto / self.dLM)
-                R_shell = 1.0 / ho
+                R_shell = 1.0 / max(ho, 1e-12)
                 Utot_th = 1.0 / (R_tube + R_wall + R_shell)
 
                 # v. Συντελεστής ρύπανσης hdirt (διατηρείται το αλγεβρικό πρόσημο)
-                inv_hdirt = (Utot_th - Utot_exp) / (Utot_th * Utot_exp)
+                inv_hdirt = ((Utot_th - Utot_exp) / (Utot_th * Utot_exp)) if abs(Utot_th * Utot_exp) > 1e-12 else 0.0
                 hdirt = (1.0 / inv_hdirt) if abs(inv_hdirt) > 1e-12 else float("inf")
 
                 # vi. Θεωρητική πτώση πίεσης αυλών (ΔPt,th = ΔPt + ΔPr) & κελύφους (ΔPs,th)
@@ -434,12 +443,12 @@ class HeatExchangerFinalReport:
         t_ss_txt = f"{s['t_ss']:.0f} min" if s.get("t_ss") is not None else "—"
 
         # 1. Πίνακες Πειραματικών Μετρήσεων
-        doc.add_heading("1. Πειραματικές Μετρήσεις", level=1)
+        add_formatted_heading(doc, "1. Πειραματικές Μετρήσεις", level=1)
         if not self.trans_df.empty:
-            doc.add_heading("Πίνακας 1: Πείραμα Μεταβατικής Κατάστασης", level=2)
+            add_formatted_heading(doc, "Πίνακας 1: Πείραμα Μεταβατικής Κατάστασης", level=2)
             add_styled_table(doc, self.trans_df, font_size=8)
 
-        doc.add_heading("Πίνακας 2: Πείραμα Μόνιμης Κατάστασης", level=2)
+        add_formatted_heading(doc, "Πίνακας 2: Πείραμα Μόνιμης Κατάστασης", level=2)
         t_steady_in = self.results_df[[
             "Αριθμός πειράματος", "Thot,in (°C)", "Thot,out (°C)", "Tcold,in (°C)", "Tcold,out (°C)",
             "Qhot (L/hr)", "Qcold (L/hr)", "ΔPt,exp (bar)", "ΔPs,exp (bar)", "W (kW)"
@@ -447,7 +456,7 @@ class HeatExchangerFinalReport:
         add_styled_table(doc, t_steady_in, font_size=8)
 
         # 2. Διάγραμμα Μεταβατικής Κατάστασης
-        doc.add_heading("2. Διάγραμμα Μεταβατικής Κατάστασης", level=1)
+        add_formatted_heading(doc, "2. Διάγραμμα Μεταβατικής Κατάστασης", level=1)
         fig_trans = self.generate_plots()
         if fig_trans is not None:
             buf_t = io.BytesIO()
@@ -455,15 +464,15 @@ class HeatExchangerFinalReport:
             plt.close(fig_trans)
             buf_t.seek(0)
             doc.add_picture(buf_t, width=Inches(6.0))
-        doc.add_paragraph(f"Ελάχιστος χρόνος επίτευξης μόνιμης κατάστασης (μέγιστη μεταβολή ≤ 0.1 °C): t = {t_ss_txt}.")
+        add_formatted_paragraph(doc, f"Ελάχιστος χρόνος επίτευξης μόνιμης κατάστασης (μέγιστη μεταβολή ≤ 0.1 °C): t = {t_ss_txt}.")
 
         # 3. Αναλυτικοί Υπολογισμοί Μόνιμης Κατάστασης (i–vi)
-        doc.add_heading("3. Υπολογισμοί Μόνιμης Κατάστασης", level=1)
+        add_formatted_heading(doc, "3. Υπολογισμοί Μόνιμης Κατάστασης", level=1)
         rep_row = self.results_df[self.results_df["Αριθμός πειράματος"] == self.rep_idx].iloc[0]
-        doc.add_paragraph(self._format_steady_steps(rep_row))
+        add_formatted_paragraph(doc, self._format_steady_steps(rep_row))
 
         # 4. Συγκεντρωτικός Πίνακας Αποτελεσμάτων
-        doc.add_heading("4. Συγκεντρωτικός Πίνακας Αποτελεσμάτων", level=1)
+        add_formatted_heading(doc, "4. Συγκεντρωτικός Πίνακας Αποτελεσμάτων", level=1)
         t_res = pd.DataFrame({
             "Πείραμα": self.results_df["Αριθμός πειράματος"],
             "Q̇h (W)": self.results_df["Qh (W)"].map(lambda v: f"{v:.1f}"),
@@ -479,7 +488,7 @@ class HeatExchangerFinalReport:
 
         # Παράρτημα (σε νέα σελίδα)
         doc.add_page_break()
-        doc.add_heading("Παράρτημα: Αδιάστατοι Αριθμοί & Επιπλέον Πράξεις", level=1)
+        add_formatted_heading(doc, "Παράρτημα: Αδιάστατοι Αριθμοί & Επιπλέον Πράξεις", level=1)
         app_df = pd.DataFrame({
             "Πείραμα": self.results_df["Αριθμός πειράματος"],
             "Re_t": self.results_df["Re_t"].map(lambda v: f"{v:.0f}"),
@@ -495,14 +504,46 @@ class HeatExchangerFinalReport:
 
         other_rows = self.results_df[self.results_df["Αριθμός πειράματος"] != self.rep_idx]
         if not other_rows.empty:
-            doc.add_paragraph("\n")
+            add_formatted_paragraph(doc, "\n")
             for _, r in other_rows.iterrows():
-                p_hdr = doc.add_paragraph()
-                run_h = p_hdr.add_run(f"Πείραμα #{int(r['Αριθμός πειράματος'])}:")
-                run_h.bold = True
-                doc.add_paragraph(self._format_steady_steps(r))
+                add_formatted_paragraph(doc, f"Πείραμα #{int(r['Αριθμός πειράματος'])}:", bold=True)
+                add_formatted_paragraph(doc, self._format_steady_steps(r))
 
         out_buf = io.BytesIO()
         doc.save(out_buf)
         out_buf.seek(0)
         return out_buf
+
+    def validate_physical_bounds(self) -> list[str]:
+        """Ελέγχει φυσικά όρια και θερμοδυναμική συνέπεια των μετρήσεων."""
+        warnings: list[str] = []
+        if not self.trans_raw.empty:
+            warnings.extend(validate_dataframe_bounds(self.trans_raw, table_name="Μεταβατική Κατάσταση"))
+        if not self.steady_raw.empty:
+            warnings.extend(validate_dataframe_bounds(self.steady_raw, table_name="Μόνιμη Κατάσταση"))
+        if not self.results_df.empty:
+            if (self.results_df["ΔT1 (°C)"] <= 0).any() or (self.results_df["ΔT2 (°C)"] <= 0).any():
+                warnings.append("Εντοπίστηκε μέτρηση με αρνητική ή μηδενική διαφορά θερμοκρασίας (ΔT₁ ≤ 0 ή ΔT₂ ≤ 0).")
+            if (self.results_df["Qloss (W)"] < 0).any():
+                warnings.append("Εντοπίστηκαν αρνητικές θερμικές απώλειες (Q̇_loss < 0, δηλαδή Q̇_c > Q̇_h).")
+        return warnings
+
+    def get_summary_for_ai(self) -> dict:
+        """Επιστρέφει καθαρό λεξικό σύνοψης αποτελεσμάτων για τον AI reviewer."""
+        if not self.summary:
+            return {"lab": "Άσκηση 5: Εναλλάκτης Θερμότητας (Κελύφους–Αυλών 1-2)"}
+        s = self.summary
+        hdirt_val = round(float(s["hdirt"]), 2) if math.isfinite(float(s["hdirt"])) else None
+        return {
+            "lab": "Άσκηση 5: Εναλλάκτης Θερμότητας (Κελύφους–Αυλών 1-2)",
+            "t_ss_min": round(float(s["t_ss"]), 2) if s.get("t_ss") is not None else None,
+            "Ao_m2": round(float(s["Ao_m2"]), 4),
+            "Qh_W": round(float(s["Qh_W"]), 2),
+            "Qc_W": round(float(s["Qc_W"]), 2),
+            "Qloss_W": round(float(s["Qloss_W"]), 2),
+            "Utot_exp_W_m2K": round(float(s["Utot_exp"]), 2),
+            "Utot_th_W_m2K": round(float(s["Utot_th"]), 2),
+            "hdirt_W_m2K": hdirt_val,
+            "dPt_th_Pa": round(float(s["dPt_th_Pa"]), 2),
+            "dPs_th_Pa": round(float(s["dPs_th_Pa"]), 2),
+        }

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import math
 
 import matplotlib.pyplot as plt
@@ -13,8 +12,109 @@ import streamlit as st
 from labs.lab6_fluid_pumps import Lab6FluidPumps
 
 
-def _default_datasets() -> dict[str, pd.DataFrame]:
-    """Επιστρέφει τα προεπιλεγμένα πειραματικά δεδομένα (Ομάδα 5)."""
+def _zero_datasets() -> dict[str, pd.DataFrame]:
+    """Επιστρέφει μηδενικά πειραματικά δεδομένα (zero-state), διατηρώντας τις ετικέτες γραμμών."""
+    return {
+        "calib": pd.DataFrame(
+            [
+                {"rotameter_E": 0.0, "I_mA": 0.0, "dP_34_mmWS": 0.0, "V_lit": 0.0, "t_sec": 0.0}
+                for _ in range(4)
+            ]
+        ),
+        "losses": pd.DataFrame(
+            [
+                {
+                    "valve_opening_pct": pct,
+                    "dP_12_mmWS": 0.0,
+                    "dP_34_mmWS": 0.0,
+                    "dP_56_mmWS": 0.0,
+                    "dP_78_mmWS": 0.0,
+                    "dP_89_mmWS": 0.0,
+                }
+                for pct in (100.0, 67.0, 50.0)
+            ]
+        ),
+        "pump1": pd.DataFrame(
+            [
+                {"line": lbl, "Q1_ind": 0.0, "P_in_bar": 0.0, "P_in1_bar": 0.0, "P_out1_bar": 0.0, "P_out_bar": 0.0}
+                for lbl in ("3 mm + 10 mm", "3 mm", "10 mm", "Κλειστή κατάθλιψη")
+            ]
+        ),
+        "parallel": pd.DataFrame(
+            [
+                {
+                    "line": lbl,
+                    "Q1_ind": 0.0,
+                    "Q2_ind": 0.0,
+                    "P_in_bar": 0.0,
+                    "P_in1_bar": 0.0,
+                    "P_out1_bar": 0.0,
+                    "P_in2_bar": 0.0,
+                    "P_out2_bar": 0.0,
+                    "P_out_bar": 0.0,
+                }
+                for lbl in ("3 mm + 10 mm", "Κλειστή κατάθλιψη")
+            ]
+        ),
+        "series": pd.DataFrame(
+            [
+                {
+                    "line": lbl,
+                    "Q2_ind": 0.0,
+                    "P_in_bar": 0.0,
+                    "P_in1_bar": 0.0,
+                    "P_out1_bar": 0.0,
+                    "P_in2_bar": 0.0,
+                    "P_out2_bar": 0.0,
+                    "P_out_bar": 0.0,
+                }
+                for lbl in ("10 mm", "Κλειστή κατάθλιψη")
+            ]
+        ),
+        "diaphragm": pd.DataFrame(
+            [
+                {"P_air_bar": 0.0, "V1_lit": 0.0, "t1_sec": 0.0, "V2_lit": 0.0, "t2_sec": 0.0}
+                for _ in range(3)
+            ]
+        ),
+        "gear": pd.DataFrame(
+            [
+                {"outlet_line": ol, "Q_ind": 0.0, "P_in_bar": 0.0, "P_out_bar": 0.0, "N_rpm": 0.0}
+                for ol in (1, 1, 1, 1, 2, 2, 2, 2)
+            ]
+        ),
+    }
+
+
+def _has_valid_lab6_data(
+    calib_df: pd.DataFrame,
+    losses_df: pd.DataFrame,
+    pump1_df: pd.DataFrame,
+    par_df: pd.DataFrame,
+    ser_df: pd.DataFrame,
+    dia_df: pd.DataFrame,
+    gear_df: pd.DataFrame,
+) -> bool:
+    checks = [
+        (calib_df, []),
+        (losses_df, ["valve_opening_pct"]),
+        (pump1_df, ["line"]),
+        (par_df, ["line"]),
+        (ser_df, ["line"]),
+        (dia_df, []),
+        (gear_df, ["outlet_line"]),
+    ]
+    for df, ignore_cols in checks:
+        if df.empty:
+            continue
+        sub = df.drop(columns=ignore_cols, errors="ignore").apply(pd.to_numeric, errors="coerce").fillna(0.0)
+        if (sub.to_numpy(dtype=float) != 0.0).any():
+            return True
+    return False
+
+
+def _sample_datasets() -> dict[str, pd.DataFrame]:
+    """Επιστρέφει τα ενδεικτικά πειραματικά δεδομένα (Ομάδα 5)."""
     v_tank_lit = round((math.pi * (0.22**2) / 4.0) * 0.23 * 1000.0, 2)
     return {
         "calib": pd.DataFrame(
@@ -268,7 +368,23 @@ def render() -> dict | None:
     )
 
     if "lab6_data" not in st.session_state:
-        st.session_state["lab6_data"] = _default_datasets()
+        st.session_state["lab6_data"] = _zero_datasets()
+    for k, v in (("l6_rotref", 0.0), ("l6_iref", 0.0), ("l6_pcav", 0.0)):
+        if k not in st.session_state:
+            st.session_state[k] = v
+
+    with st.expander("Δοκιμή με ενδεικτικά δεδομένα"):
+        st.caption("Μπορείτε να φορτώσετε ενδεικτικές πειραματικές μετρήσεις για να δείτε τη λειτουργία της εφαρμογής.")
+        if st.button("Φόρτωση ενδεικτικών δεδομένων", key="l6_load_sample"):
+            st.session_state["lab6_data"] = _sample_datasets()
+            st.session_state["l6_rotref"] = 26.0
+            st.session_state["l6_iref"] = 9.3
+            st.session_state["l6_pcav"] = -0.85
+            for ed_key in ("ed_l6_calib", "ed_l6_losses", "ed_l6_p1", "ed_l6_par", "ed_l6_ser", "ed_l6_dia", "ed_l6_gear"):
+                st.session_state.pop(ed_key, None)
+            st.session_state["lab6_out"] = None
+            st.session_state["lab6_ai_review"] = None
+            st.rerun()
 
     # =========================================================================
     # Παράμετροι Πάγκου & Περιβάλλοντος
@@ -280,10 +396,10 @@ def render() -> dict | None:
         with c1:
             st.markdown("**Περιβάλλον & Ρευστά**")
             t_amb_c = st.number_input(
-                "Θερμοκρασία T_amb (°C)", value=20.0, step=0.5, key="l6_tamb"
+                "Θερμοκρασία Tₐₘᵦ (°C)", value=20.0, step=0.5, key="l6_tamb"
             )
             p_atm_pa = st.number_input(
-                "Ατμ. πίεση P_atm (Pa)", value=101325.0, step=100.0, key="l6_patm"
+                "Ατμ. πίεση Pₐₜₘ (Pa)", value=101325.0, step=100.0, key="l6_patm"
             )
             rho_water = st.number_input(
                 "Πυκνότητα νερού ρ (kg/m³)", value=998.2, step=0.5, key="l6_rhow"
@@ -305,10 +421,10 @@ def render() -> dict | None:
                 "Μήκος τμήματος 8–9 L (m)", value=1.87, step=0.05, key="l6_pipel"
             )
             rot_ref = st.number_input(
-                "Ένδειξη πλωτήρα απωλειών E", value=26.0, step=0.5, key="l6_rotref"
+                "Ένδειξη πλωτήρα απωλειών E", step=0.5, key="l6_rotref"
             )
             orifice_ref_ma = st.number_input(
-                "Ρεύμα orifice απωλειών I (mA)", value=9.3, step=0.1, key="l6_iref"
+                "Ρεύμα orifice απωλειών I (mA)", step=0.1, key="l6_iref"
             )
             k_elbow_lit = st.number_input(
                 "Βιβλ. K γωνίας 90°", value=0.74, step=0.02, key="l6_kelbow"
@@ -317,20 +433,19 @@ def render() -> dict | None:
         with c3:
             st.markdown("**Σταθμός Β (Φυγοκεντρικές)**")
             p_cav_bar = st.number_input(
-                "Πίεση σπηλαίωσης P_cav (bar)",
-                value=-0.85,
+                "Πίεση σπηλαίωσης P𝒸ₐᵥ (bar)",
                 step=0.05,
                 format="%.2f",
                 key="l6_pcav",
             )
             q1_max_lmin = st.number_input(
-                "Q₁,max @ 100 (L/min)", value=16.0, step=0.5, key="l6_q1max"
+                "Q₁,ₘₐₓ @ 100 (L/min)", value=16.0, step=0.5, key="l6_q1max"
             )
             q2_max_lmin = st.number_input(
-                "Q₂,max @ 250 (L/min)", value=21.2, step=0.5, key="l6_q2max"
+                "Q₂,ₘₐₓ @ 250 (L/min)", value=21.2, step=0.5, key="l6_q2max"
             )
             z_tank_m = st.number_input(
-                "Στάθμη δεξαμενής z_tank (m)",
+                "Στάθμη δεξαμενής zₜₐₙₖ (m)",
                 value=-0.50,
                 step=0.05,
                 format="%.2f",
@@ -347,10 +462,10 @@ def render() -> dict | None:
         with c4:
             st.markdown("**Σταθμός Γ (Θετικής Εκτόπισης)**")
             gear_q_max = st.number_input(
-                "Q_max γραναζωτής @ 100 (L/min)", value=10.8, step=0.2, key="l6_gqmax"
+                "Qₘₐₓ γραναζωτής @ 100 (L/min)", value=10.8, step=0.2, key="l6_gqmax"
             )
             gear_vd_in = st.number_input(
-                "Εκτόπισμα V_d (cm³/rev, 0=αυτόματο)",
+                "Εκτόπισμα Vd (cm³/rev, 0=αυτόματο)",
                 value=0.0,
                 min_value=0.0,
                 step=1.0,
@@ -385,14 +500,11 @@ def render() -> dict | None:
     data = st.session_state["lab6_data"]
 
     with tab_in:
-        btn_col1, btn_col2, _ = st.columns([1.8, 1.8, 4.4])
-        if btn_col1.button("Επαναφορά Δεδομένων Ομάδας 5", use_container_width=True):
-            st.session_state["lab6_data"] = _default_datasets()
-            st.rerun()
-        if btn_col2.button(
-            "Εφαρμογή Όγκου Δοχείου στον Στ. Γ", use_container_width=True
+        if st.button(
+            "Εφαρμογή Όγκου Δοχείου στον Στ. Γ", use_container_width=False
         ):
             data["diaphragm"]["V1_lit"] = round(calc_v_lit, 2)
+            st.session_state.pop("ed_l6_dia", None)
             st.rerun()
 
         st.subheader("Σταθμός Α — Βαθμονόμηση & Απώλειες")
@@ -438,7 +550,18 @@ def render() -> dict | None:
         st.subheader("Σταθμός Β — Φυγοκεντρικές Αντλίες (bar)")
         st.caption("Β.1 Αντλία 1 μόνη της")
         pump1_ed = st.data_editor(
-            data["pump1"], num_rows="dynamic", use_container_width=True, key="ed_l6_p1"
+            data["pump1"],
+            num_rows="dynamic",
+            use_container_width=True,
+            column_config={
+                "line": st.column_config.TextColumn("Γραμμή"),
+                "Q1_ind": st.column_config.NumberColumn("Q₁ ένδ.", format="%.1f"),
+                "P_in_bar": st.column_config.NumberColumn("Pᵢₙ (bar)", format="%.2f"),
+                "P_in1_bar": st.column_config.NumberColumn("Pᵢₙ₁ (bar)", format="%.2f"),
+                "P_out1_bar": st.column_config.NumberColumn("Pₒᵤₜ₁ (bar)", format="%.2f"),
+                "P_out_bar": st.column_config.NumberColumn("Pₒᵤₜ (bar)", format="%.2f"),
+            },
+            key="ed_l6_p1",
         )
 
         col_b1, col_b2 = st.columns(2)
@@ -448,6 +571,17 @@ def render() -> dict | None:
                 data["parallel"],
                 num_rows="dynamic",
                 use_container_width=True,
+                column_config={
+                    "line": st.column_config.TextColumn("Γραμμή"),
+                    "Q1_ind": st.column_config.NumberColumn("Q₁ ένδ.", format="%.1f"),
+                    "Q2_ind": st.column_config.NumberColumn("Q₂ ένδ.", format="%.1f"),
+                    "P_in_bar": st.column_config.NumberColumn("Pᵢₙ (bar)", format="%.2f"),
+                    "P_in1_bar": st.column_config.NumberColumn("Pᵢₙ₁ (bar)", format="%.2f"),
+                    "P_out1_bar": st.column_config.NumberColumn("Pₒᵤₜ₁ (bar)", format="%.2f"),
+                    "P_in2_bar": st.column_config.NumberColumn("Pᵢₙ₂ (bar)", format="%.2f"),
+                    "P_out2_bar": st.column_config.NumberColumn("Pₒᵤₜ₂ (bar)", format="%.2f"),
+                    "P_out_bar": st.column_config.NumberColumn("Pₒᵤₜ (bar)", format="%.2f"),
+                },
                 key="ed_l6_par",
             )
         with col_b2:
@@ -456,6 +590,16 @@ def render() -> dict | None:
                 data["series"],
                 num_rows="dynamic",
                 use_container_width=True,
+                column_config={
+                    "line": st.column_config.TextColumn("Γραμμή"),
+                    "Q2_ind": st.column_config.NumberColumn("Q₂ ένδ.", format="%.1f"),
+                    "P_in_bar": st.column_config.NumberColumn("Pᵢₙ (bar)", format="%.2f"),
+                    "P_in1_bar": st.column_config.NumberColumn("Pᵢₙ₁ (bar)", format="%.2f"),
+                    "P_out1_bar": st.column_config.NumberColumn("Pₒᵤₜ₁ (bar)", format="%.2f"),
+                    "P_in2_bar": st.column_config.NumberColumn("Pᵢₙ₂ (bar)", format="%.2f"),
+                    "P_out2_bar": st.column_config.NumberColumn("Pₒᵤₜ₂ (bar)", format="%.2f"),
+                    "P_out_bar": st.column_config.NumberColumn("Pₒᵤₜ (bar)", format="%.2f"),
+                },
                 key="ed_l6_ser",
             )
 
@@ -467,6 +611,13 @@ def render() -> dict | None:
                 data["diaphragm"],
                 num_rows="dynamic",
                 use_container_width=True,
+                column_config={
+                    "P_air_bar": st.column_config.NumberColumn("Pₐᵢᵣ (bar)", format="%.2f"),
+                    "V1_lit": st.column_config.NumberColumn("V₁ (L)", format="%.2f"),
+                    "t1_sec": st.column_config.NumberColumn("t₁ (s)", format="%.2f"),
+                    "V2_lit": st.column_config.NumberColumn("V₂ (L)", format="%.2f"),
+                    "t2_sec": st.column_config.NumberColumn("t₂ (s)", format="%.2f"),
+                },
                 key="ed_l6_dia",
             )
         with col_c2:
@@ -475,12 +626,28 @@ def render() -> dict | None:
                 data["gear"],
                 num_rows="dynamic",
                 use_container_width=True,
+                column_config={
+                    "outlet_line": st.column_config.NumberColumn("Γραμμή", format="%d"),
+                    "Q_ind": st.column_config.NumberColumn("Q ένδ.", format="%.1f"),
+                    "P_in_bar": st.column_config.NumberColumn("Pᵢₙ (bar)", format="%.2f"),
+                    "P_out_bar": st.column_config.NumberColumn("Pₒᵤₜ (bar)", format="%.2f"),
+                    "N_rpm": st.column_config.NumberColumn("N (rpm)", format="%.1f"),
+                },
                 key="ed_l6_gear",
             )
 
     # =========================================================================
-    # Εκτέλεση Υπολογισμών Backend
+    # Έλεγχος ύπαρξης δεδομένων & Εκτέλεση Υπολογισμών Backend
     # =========================================================================
+    if not _has_valid_lab6_data(calib_ed, losses_ed, pump1_ed, par_ed, ser_ed, dia_ed, gear_ed):
+        st.session_state["lab6_out"] = None
+        msg = "Εισάγετε τις πειραματικές σας μετρήσεις στους παραπάνω πίνακες για να εκτελεστούν οι υπολογισμοί."
+        for tab in (tab_a, tab_b, tab_c):
+            with tab:
+                st.info(msg)
+        st.info(msg)
+        return None
+
     try:
         lab = Lab6FluidPumps(
             calib_df=calib_ed,
@@ -661,7 +828,7 @@ def render() -> dict | None:
         "lab_title": lab_title,
         "docx_bytes": lab.generate_docx(),
         "file_name": "Askisi_6_Fluid_Mechanics_Pumps.docx",
-        "summary": json.dumps(lab.get_summary_for_ai(), ensure_ascii=False, indent=2),
+        "summary": lab.get_summary_for_ai(),
     }
     st.session_state["lab6_out"] = out_payload
     return out_payload

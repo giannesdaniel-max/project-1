@@ -6,7 +6,12 @@ import numpy as np
 import pandas as pd
 from docx.shared import Inches
 
-from utils.docx_helpers import add_styled_table, create_lab_document
+from utils.docx_helpers import (
+    add_formatted_heading,
+    add_formatted_paragraph,
+    add_styled_table,
+    create_lab_document,
+)
 
 # Πίνακας κορεσμού Forane 141b (R-141b) — Πηγή: NIST Chemistry WebBook (Παράρτημα Β)
 _NIST_R141B = pd.DataFrame([
@@ -310,9 +315,10 @@ class BoilingCondensationLab:
     def plot_boiling_curve(self):
         fig, ax = plt.subplots(figsize=(7.2, 4.6), dpi=150)
         df = self.boiling_res_df
-        if not df.empty:
-            ax.loglog(df["dT_excess"], df["q_exp_kW_m2"], "o-", linewidth=2, markersize=6, label="Πειραματική Καμπύλη (q̇_exp)")
-            ax.loglog(df["dT_excess"], df["q_th_kW_m2"], "s--", linewidth=2, markersize=6, label="Θεωρητική Rohsenow (q̇_th)")
+        df_pos = df[(df["dT_excess"] > 0) & (df["q_exp_kW_m2"] > 0) & (df["q_th_kW_m2"] > 0)] if not df.empty else df
+        if not df_pos.empty:
+            ax.loglog(df_pos["dT_excess"], df_pos["q_exp_kW_m2"], "o-", linewidth=2, markersize=6, label="Πειραματική Καμπύλη (q̇_exp)")
+            ax.loglog(df_pos["dT_excess"], df_pos["q_th_kW_m2"], "s--", linewidth=2, markersize=6, label="Θεωρητική Rohsenow (q̇_th)")
         ax.axhline(self.chf_res["q_crit_th_kW_m2"], color="crimson", linestyle=":", linewidth=1.6, label=f"Θεωρ. CHF q̇_max = {self.chf_res['q_crit_th_kW_m2']:.1f} kW/m²")
         ax.set_xlabel("Περίσσεια Θερμοκρασίας ΔT_excess = T_s - T_sat [°C]")
         ax.set_ylabel("Θερμική Ροή q̇ [kW/m²]")
@@ -325,9 +331,10 @@ class BoilingCondensationLab:
     def plot_htc_curve(self):
         fig, ax = plt.subplots(figsize=(7.2, 4.6), dpi=150)
         df = self.boiling_res_df
-        if not df.empty:
-            ax.loglog(df["dT_excess"], df["h_exp_kW_m2K"], "o-", linewidth=2, markersize=6, label="Πειραματικός Συντελεστής (h_exp)")
-            ax.loglog(df["dT_excess"], df["h_th_kW_m2K"], "s--", linewidth=2, markersize=6, label="Θεωρητικός Rohsenow (h_th)")
+        df_pos = df[(df["dT_excess"] > 0) & (df["h_exp_kW_m2K"] > 0) & (df["h_th_kW_m2K"] > 0)] if not df.empty else df
+        if not df_pos.empty:
+            ax.loglog(df_pos["dT_excess"], df_pos["h_exp_kW_m2K"], "o-", linewidth=2, markersize=6, label="Πειραματικός Συντελεστής (h_exp)")
+            ax.loglog(df_pos["dT_excess"], df_pos["h_th_kW_m2K"], "s--", linewidth=2, markersize=6, label="Θεωρητικός Rohsenow (h_th)")
         ax.set_xlabel("Περίσσεια Θερμοκρασίας ΔT_excess = T_s - T_sat [°C]")
         ax.set_ylabel("Συντελεστής Μεταφοράς Θερμότητας h [kW/(m²·K)]")
         ax.set_title("Συντελεστής Συναγωγής Βρασμού h συναρτήσει ΔT_excess")
@@ -381,9 +388,9 @@ class BoilingCondensationLab:
         doc = create_lab_document("Εργαστηριακή Άσκηση 2: Βρασμός και Συμπύκνωση")
 
         # 1. Αρχική Κατάσταση Ισορροπίας & Οπτικές Παρατηρήσεις
-        doc.add_heading("1. Αρχική Κατάσταση Ισορροπίας & Οπτική Παρατήρηση (Μέρος 1)", level=1)
+        add_formatted_heading(doc, "1. Αρχική Κατάσταση Ισορροπίας & Οπτική Παρατήρηση (Μέρος 1)", level=1)
         eq = self.eq_res
-        doc.add_paragraph(
+        add_formatted_paragraph(doc, 
             f"• Ατμοσφαιρική πίεση: P_atm = {self.eq_data['p_barom_hpa']:.1f} hPa × 0.1 = {eq['p_atm']:.2f} kPa\n"
             f"• Απόλυτη πίεση θαλάμου: P_abs = P_gauge + P_atm = {eq['p_gauge']:.1f} + {eq['p_atm']:.2f} = {eq['p_abs']:.2f} kPa\n"
             f"• Βιβλιογραφική τάση ατμών NIST (@ {eq['t_liq']:.1f} °C): P_sat,NIST = {eq['p_sat_nist']:.2f} kPa\n"
@@ -393,7 +400,7 @@ class BoilingCondensationLab:
         )
 
         # 2. Προσδιορισμός Θερμικής Ροής & Συντελεστή Συναγωγής
-        doc.add_heading("2. Καμπύλη Βρασμού σε Σταθερή Πίεση (Μέρος 2)", level=1)
+        add_formatted_heading(doc, "2. Καμπύλη Βρασμού σε Σταθερή Πίεση (Μέρος 2)", level=1)
         p_b = self.props_b1
         props_df = pd.DataFrame([{
             "P_abs (kPa)": round(self.p1_abs_kpa, 2),
@@ -409,12 +416,12 @@ class BoilingCondensationLab:
         add_styled_table(doc, props_df)
 
         if not self.boiling_res_df.empty:
-            doc.add_heading("2.1 Ενδεικτικός Αναλυτικός Υπολογισμός (1η Μέτρηση)", level=2)
-            doc.add_paragraph(self._format_boiling_step(self.boiling_res_df.iloc[0]))
+            add_formatted_heading(doc, "2.1 Ενδεικτικός Αναλυτικός Υπολογισμός (1η Μέτρηση)", level=2)
+            add_formatted_paragraph(doc, self._format_boiling_step(self.boiling_res_df.iloc[0]))
 
-        doc.add_heading("2.2 Κρίσιμη Θερμική Ροή (CHF)", level=2)
+        add_formatted_heading(doc, "2.2 Κρίσιμη Θερμική Ροή (CHF)", level=2)
         chf = self.chf_res
-        doc.add_paragraph(
+        add_formatted_paragraph(doc, 
             f"• Πειραματική κρίσιμη ροή: q̇_max,exp = Q̇_crit / A_heater = {chf['q_crit_watt']:.1f} W / {self.a_heater:.4f} m² = {chf['q_crit_exp_kW_m2']:.2f} kW/m²\n"
             f"• Θεωρητική κρίσιμη ροή: q̇_max,th = C_cr · h_fg · [g · σ · ρ_v² · (ρ_l - ρ_v)]^(1/4) = "
             f"{self.c_cr} · {p_b['h_fg']:.0f} · [{self.g:.2f} · {p_b['sigma_SI']:.5f} · {p_b['rho_v']:.2f}² · ({p_b['rho_l']:.1f} - {p_b['rho_v']:.2f})]^(1/4) = "
@@ -431,7 +438,7 @@ class BoilingCondensationLab:
             doc.add_picture(buf, width=Inches(6.0))
 
         # 2.3 Επίδραση Πίεσης στην q_max
-        doc.add_heading("2.3 Επίδραση Πίεσης Κορεσμού στην Κρίσιμη Θερμική Ροή", level=2)
+        add_formatted_heading(doc, "2.3 Επίδραση Πίεσης Κορεσμού στην Κρίσιμη Θερμική Ροή", level=2)
         if not self.chf_vs_p_df.empty:
             t_chf = self.chf_vs_p_df[["P_sat_kPa", "T_sat_C", "q_crit_kW_m2"]].round(2).rename(columns={
                 "P_sat_kPa": "P_sat (kPa)",
@@ -447,9 +454,9 @@ class BoilingCondensationLab:
         doc.add_picture(buf3, width=Inches(6.0))
 
         # 3. Σχέση Πίεσης και Θερμοκρασίας Κορεσμού
-        doc.add_heading("3. Σχέση Πίεσης και Θερμοκρασίας Κορεσμού (Μέρος 3)", level=1)
+        add_formatted_heading(doc, "3. Σχέση Πίεσης και Θερμοκρασίας Κορεσμού (Μέρος 3)", level=1)
         if not self.sat_res_df.empty:
-            doc.add_paragraph(self._format_sat_step(self.sat_res_df.iloc[0]))
+            add_formatted_paragraph(doc, self._format_sat_step(self.sat_res_df.iloc[0]))
         fig4 = self.plot_saturation_curve()
         buf4 = io.BytesIO()
         fig4.savefig(buf4, format="png", dpi=180)
@@ -458,9 +465,9 @@ class BoilingCondensationLab:
         doc.add_picture(buf4, width=Inches(6.0))
 
         # 4. Συμπύκνωση & Ολικός Συντελεστής U
-        doc.add_heading("4. Συμπύκνωση στη Σπείρα Ψύξης & Ολικός Συντελεστής U (Μέρος 4)", level=1)
+        add_formatted_heading(doc, "4. Συμπύκνωση στη Σπείρα Ψύξης & Ολικός Συντελεστής U (Μέρος 4)", level=1)
         c = self.cond_res
-        doc.add_paragraph(
+        add_formatted_paragraph(doc, 
             f"• Θερμική ισχύς αντίστασης: Q̇_e = {c['q_e']:.1f} W\n"
             f"• Θερμική ισχύς νερού ψύξης: Q̇_w = ṁ_w · c_p,w · (t_out,w - t_in,w) = "
             f"({c['m_w_kgs']:.4f} kg/s) · ({self.cp_water:.0f} J/(kg·K)) · ({c['t_out']:.1f} - {c['t_in']:.1f}) K = {c['q_w']:.2f} W\n"
@@ -475,7 +482,7 @@ class BoilingCondensationLab:
         )
 
         # 5. Συγκεντρωτικοί Πίνακες (Πρότυπο Παραρτήματος Α)
-        doc.add_heading("5. Συγκεντρωτικοί Πίνακες Αποτελεσμάτων", level=1)
+        add_formatted_heading(doc, "5. Συγκεντρωτικοί Πίνακες Αποτελεσμάτων", level=1)
         if not self.boiling_res_df.empty:
             t_b1 = pd.DataFrame({
                 "Q̇ (W)": self.boiling_res_df["Q_W"].round(1),
@@ -510,14 +517,14 @@ class BoilingCondensationLab:
 
         # Παράρτημα: Αναλυτικές πράξεις υπόλοιπων μετρήσεων
         doc.add_page_break()
-        doc.add_heading("Παράρτημα: Αναλυτικοί Υπολογισμοί Υπόλοιπων Μετρήσεων", level=1)
-        doc.add_heading("Α.1 Υπόλοιπες Μετρήσεις Καμπύλης Βρασμού", level=2)
+        add_formatted_heading(doc, "Παράρτημα: Αναλυτικοί Υπολογισμοί Υπόλοιπων Μετρήσεων", level=1)
+        add_formatted_heading(doc, "Α.1 Υπόλοιπες Μετρήσεις Καμπύλης Βρασμού", level=2)
         for i in range(1, len(self.boiling_res_df)):
-            doc.add_paragraph(self._format_boiling_step(self.boiling_res_df.iloc[i]))
+            add_formatted_paragraph(doc, self._format_boiling_step(self.boiling_res_df.iloc[i]))
 
-        doc.add_heading("Α.2 Υπόλοιπες Μετρήσεις Καμπύλης Κορεσμού", level=2)
+        add_formatted_heading(doc, "Α.2 Υπόλοιπες Μετρήσεις Καμπύλης Κορεσμού", level=2)
         for i in range(1, len(self.sat_res_df)):
-            doc.add_paragraph(self._format_sat_step(self.sat_res_df.iloc[i]))
+            add_formatted_paragraph(doc, self._format_sat_step(self.sat_res_df.iloc[i]))
 
         out_buf = io.BytesIO()
         doc.save(out_buf)

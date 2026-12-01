@@ -6,7 +6,13 @@ import numpy as np
 import pandas as pd
 from docx.shared import Inches
 
-from utils.docx_helpers import add_styled_table, create_lab_document
+from utils.docx_helpers import (
+    add_formatted_heading,
+    add_formatted_paragraph,
+    add_styled_table,
+    create_lab_document,
+)
+from utils.security import validate_dataframe_bounds
 
 
 class FluidizedBedFinalReport:
@@ -40,6 +46,20 @@ class FluidizedBedFinalReport:
         self.summary = {}
 
     def calculate(self) -> pd.DataFrame:
+        if (
+            self.D <= 0
+            or self.L0 <= 0
+            or self.m_s <= 0
+            or self.rho_s <= 0
+            or self.rho_f <= 0
+            or self.mu_f <= 0
+            or self.phi_s <= 0
+            or self.rho_s <= self.rho_f
+        ):
+            self.results_df = pd.DataFrame()
+            self.summary = {}
+            return self.results_df
+
         # 1. Ανάλυση Κοσκίνισης -> Μέση διάμετρος Sauter d_pm
         s_cols = ["Άνοιγμα Κοσκίνου (mm)", "Μάζα Συγκρατηθέντος (g)"]
         s_clean = self.sieve_raw.dropna(subset=s_cols).copy()
@@ -80,6 +100,8 @@ class FluidizedBedFinalReport:
                 h1 = float(row["h1 (mm)"])
                 h2 = float(row["h2 (mm)"])
                 L_cm = float(row["Ύψος Κλίνης L (cm)"])
+                if L_cm <= 0 or (Q_Lh <= 0 and h1 == 0 and h2 == 0):
+                    continue
 
                 Q_m3s = (Q_Lh * 1e-3) / 3600.0
                 U0 = Q_m3s / self.A
@@ -109,6 +131,7 @@ class FluidizedBedFinalReport:
         df = pd.DataFrame(records)
         if df.empty:
             self.results_df = df
+            self.summary = {}
             return df
 
         df = df.sort_values("U₀ (m/s)").reset_index(drop=True)
@@ -288,9 +311,9 @@ class FluidizedBedFinalReport:
         doc = create_lab_document("ΕΡΓΑΣΤΗΡΙΑΚΗ ΑΣΚΗΣΗ 3: ΡΕΥΣΤΟΣΤΕΡΕΑ ΚΛΙΝΗ")
 
         # 1. Πίνακες Πειραματικών Μετρήσεων
-        doc.add_heading("1. Πειραματικές Μετρήσεις", level=1)
+        add_formatted_heading(doc, "1. Πειραματικές Μετρήσεις", level=1)
         if not self.sieve_df.empty:
-            doc.add_heading("Πίνακας 1: Κοκκομετρική Ανάλυση (Κοσκίνιση)", level=2)
+            add_formatted_heading(doc, "Πίνακας 1: Κοκκομετρική Ανάλυση (Κοσκίνιση)", level=2)
             s_out = pd.DataFrame({
                 "Άνοιγμα Κοσκίνου (mm)": self.sieve_df["Άνοιγμα Κοσκίνου (mm)"].map(lambda v: f"{v:.3f}"),
                 "Μάζα Συγκρατηθέντος (g)": self.sieve_df["Μάζα Συγκρατηθέντος (g)"].map(lambda v: f"{v:.2f}"),
@@ -299,16 +322,16 @@ class FluidizedBedFinalReport:
             })
             add_styled_table(doc, s_out, font_size=8)
 
-        doc.add_heading("Πίνακας 2: Πειραματικές Μετρήσεις Ρευστοποίησης", level=2)
+        add_formatted_heading(doc, "Πίνακας 2: Πειραματικές Μετρήσεις Ρευστοποίησης", level=2)
         m_in = self.results_df[["Α/Α", "Παροχή Q (L/h)", "h1 (mm)", "h2 (mm)", "Δh (mm)", "Ύψος L (cm)"]].copy()
         add_styled_table(doc, m_in, font_size=8)
 
         # 2. Αναλυτικοί Υπολογισμοί
-        doc.add_heading("2. Αναλυτικοί Υπολογισμοί", level=1)
-        doc.add_paragraph(self._format_full_derivations())
+        add_formatted_heading(doc, "2. Αναλυτικοί Υπολογισμοί", level=1)
+        add_formatted_paragraph(doc, self._format_full_derivations())
 
         # 3. Διαγράμματα
-        doc.add_heading("3. Διαγράμματα", level=1)
+        add_formatted_heading(doc, "3. Διαγράμματα", level=1)
         fig_main, fig_sieve = self.generate_plots()
         if fig_main is not None:
             buf1 = io.BytesIO()
@@ -324,7 +347,7 @@ class FluidizedBedFinalReport:
             doc.add_picture(buf2, width=Inches(5.8))
 
         # 4. Συγκεντρωτικός Πίνακας Αποτελεσμάτων
-        doc.add_heading("4. Συγκεντρωτικός Πίνακας Αποτελεσμάτων", level=1)
+        add_formatted_heading(doc, "4. Συγκεντρωτικός Πίνακας Αποτελεσμάτων", level=1)
         res_out = pd.DataFrame({
             "Α/Α": self.results_df["Α/Α"],
             "Παροχή Q (L/h)": self.results_df["Παροχή Q (L/h)"].map(lambda v: f"{v:.1f}"),
@@ -338,11 +361,49 @@ class FluidizedBedFinalReport:
 
         # Παράρτημα: Αναλυτικές πράξεις για τα υπόλοιπα σημεία παροχής
         doc.add_page_break()
-        doc.add_heading("Παράρτημα: Αναλυτικοί Υπολογισμοί Υπολοίπων Μετρήσεων Παροχής", level=1)
+        add_formatted_heading(doc, "Παράρτημα: Αναλυτικοί Υπολογισμοί Υπολοίπων Μετρήσεων Παροχής", level=1)
         for _, r in self.results_df.iloc[1:].iterrows():
-            doc.add_paragraph(self._format_point_steps(r))
+            add_formatted_paragraph(doc, self._format_point_steps(r))
 
         out_buf = io.BytesIO()
         doc.save(out_buf)
         out_buf.seek(0)
         return out_buf
+
+    def validate_physical_bounds(self) -> list[str]:
+        """Ελέγχει φυσικά όρια συσκευής/υλικών και ασυνέπειες μετρήσεων."""
+        warnings: list[str] = []
+        if not self.sieve_raw.empty:
+            warnings.extend(validate_dataframe_bounds(self.sieve_raw, table_name="Ανάλυση Κοσκίνισης"))
+        if not self.meas_raw.empty:
+            warnings.extend(validate_dataframe_bounds(self.meas_raw, table_name="Πειραματικές Μετρήσεις"))
+        if self.rho_s <= self.rho_f:
+            warnings.append("Η πυκνότητα στερεών ρ_s πρέπει να είναι μεγαλύτερη από τη ρ_f.")
+        if not self.results_df.empty:
+            if (self.results_df["Ύψος L (cm)"] < self.L0_cm - 0.5).any():
+                warnings.append("Εντοπίστηκε ύψος κλίνης L μικρότερο από το αρχικό L₀.")
+            if (self.results_df["Δh (mm)"] < 0).any():
+                warnings.append("Εντοπίστηκε αρνητική διαφορά στάθμης Δh.")
+        if self.summary and self.summary.get("U_mf_exp", 0.0) <= 0:
+            warnings.append("Η πειραματική ταχύτητα ελάχιστης ρευστοποίησης U_mf,exp είναι μη θετική.")
+        return warnings
+
+    def get_summary_for_ai(self) -> dict:
+        """Επιστρέφει καθαρό λεξικό σύνοψης αποτελεσμάτων για τον AI reviewer."""
+        if not self.summary:
+            return {"lab": "Άσκηση 3: Ρευστοστερεά Κλίνη"}
+        s = self.summary
+        return {
+            "lab": "Άσκηση 3: Ρευστοστερεά Κλίνη",
+            "d_pm_mm": round(float(s["d_pm_mm"]), 4),
+            "eps0": round(float(s["eps0"]), 4),
+            "dP_th_Pa": round(float(s["dP_th"]), 2),
+            "dP_plateau_exp_Pa": round(float(s["dP_plateau_exp"]), 2),
+            "U_mf_exp_ms": round(float(s["U_mf_exp"]), 6),
+            "U_mf_ergun_ms": round(float(s["U_mf_ergun"]), 6),
+            "U_mf_wen_yu_ms": round(float(s["U_mf_wy"]), 6),
+            "Umf_err_ergun_pct": round(float(s["Umf_err_ergun_pct"]), 2),
+            "Ar": round(float(s["Ar"]), 2),
+            "K_rj": round(float(s["K_rj"]), 3),
+            "fluid_type": s["fluid_type"],
+        }

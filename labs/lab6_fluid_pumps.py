@@ -10,7 +10,12 @@ import numpy as np
 import pandas as pd
 from docx.shared import Inches
 
-from utils.docx_helpers import add_styled_table, create_lab_document
+from utils.docx_helpers import (
+    add_formatted_heading,
+    add_formatted_paragraph,
+    add_styled_table,
+    create_lab_document,
+)
 from utils.security import validate_dataframe_bounds
 
 
@@ -242,21 +247,32 @@ class Lab6FluidPumps:
             })
         self.calib_res_df = pd.DataFrame(c_rows)
 
-        e_arr = self.calib_res_df["E_rot"].to_numpy(dtype=float)
-        q_ls_arr = self.calib_res_df["Q_Ls"].to_numpy(dtype=float)
-        q_m3s_arr = self.calib_res_df["Q_m3s"].to_numpy(dtype=float)
-        dp_pa_arr = self.calib_res_df["dP_34_Pa"].to_numpy(dtype=float)
-        i_arr = self.calib_res_df["I_mA"].to_numpy(dtype=float)
+        if self.calib_res_df.empty:
+            e_arr = np.array([], dtype=float)
+            q_ls_arr = np.array([], dtype=float)
+            q_m3s_arr = np.array([], dtype=float)
+            dp_pa_arr = np.array([], dtype=float)
+            i_arr = np.array([], dtype=float)
+        else:
+            e_arr = self.calib_res_df["E_rot"].to_numpy(dtype=float)
+            q_ls_arr = self.calib_res_df["Q_Ls"].to_numpy(dtype=float)
+            q_m3s_arr = self.calib_res_df["Q_m3s"].to_numpy(dtype=float)
+            dp_pa_arr = self.calib_res_df["dP_34_Pa"].to_numpy(dtype=float)
+            i_arr = self.calib_res_df["I_mA"].to_numpy(dtype=float)
+
+        ss_tot_q = float(np.sum((q_ls_arr - np.mean(q_ls_arr)) ** 2)) if len(q_ls_arr) > 0 else 0.0
 
         # 5.1.1 Ροόμετρο πλωτήρα: Q [L/s] = a_rot * E + b_rot
-        a_rot, b_rot = np.polyfit(e_arr, q_ls_arr, 1)
-        q_rot_pred = a_rot * e_arr + b_rot
-        ss_tot_q = float(np.sum((q_ls_arr - np.mean(q_ls_arr)) ** 2))
-        r2_rot = 1.0 - float(np.sum((q_ls_arr - q_rot_pred) ** 2)) / max(ss_tot_q, 1e-12)
+        if len(e_arr) >= 2 and np.ptp(e_arr) > 1e-12:
+            a_rot, b_rot = np.polyfit(e_arr, q_ls_arr, 1)
+            q_rot_pred = a_rot * e_arr + b_rot
+            r2_rot = 1.0 - float(np.sum((q_ls_arr - q_rot_pred) ** 2)) / max(ss_tot_q, 1e-12)
+        else:
+            a_rot, b_rot, r2_rot = 0.0, 0.0, 0.0
 
         # 5.1.2α Orifice νόμος ισχύος: Q [m³/s] = a_or * (ΔP [Pa])^n_or
         valid_or = (dp_pa_arr > 0) & (q_m3s_arr > 0)
-        if np.sum(valid_or) >= 2:
+        if np.sum(valid_or) >= 2 and np.ptp(dp_pa_arr[valid_or]) > 1e-12:
             n_or, log_a_or = np.polyfit(np.log(dp_pa_arr[valid_or]), np.log(q_m3s_arr[valid_or]), 1)
             a_or = float(math.exp(log_a_or))
             q_or_pred_ls = (a_or * (dp_pa_arr**n_or)) * 1e3
@@ -266,23 +282,29 @@ class Lab6FluidPumps:
 
         # 5.1.2β Orifice έλεγχος γραμμικότητας Q² [L²/s²] = m_q2 * ΔP [Pa] + c_q2
         q2_arr = q_ls_arr**2
-        m_q2, c_q2 = np.polyfit(dp_pa_arr, q2_arr, 1)
-        q2_pred = m_q2 * dp_pa_arr + c_q2
-        ss_tot_q2 = float(np.sum((q2_arr - np.mean(q2_arr)) ** 2))
-        r2_q2 = 1.0 - float(np.sum((q2_arr - q2_pred) ** 2)) / max(ss_tot_q2, 1e-12)
+        if len(dp_pa_arr) >= 2 and np.ptp(dp_pa_arr) > 1e-12:
+            m_q2, c_q2 = np.polyfit(dp_pa_arr, q2_arr, 1)
+            q2_pred = m_q2 * dp_pa_arr + c_q2
+            ss_tot_q2 = float(np.sum((q2_arr - np.mean(q2_arr)) ** 2))
+            r2_q2 = 1.0 - float(np.sum((q2_arr - q2_pred) ** 2)) / max(ss_tot_q2, 1e-12)
+        else:
+            m_q2, c_q2, r2_q2 = 0.0, 0.0, 0.0
 
         # 5.1.2γ Ηλεκτρικό σήμα: γραμμικό Q [L/s] = a_i * I + b_i
-        a_i, b_i = np.polyfit(i_arr, q_ls_arr, 1)
-        q_i_pred = a_i * i_arr + b_i
-        r2_i = 1.0 - float(np.sum((q_ls_arr - q_i_pred) ** 2)) / max(ss_tot_q, 1e-12)
+        if len(i_arr) >= 2 and np.ptp(i_arr) > 1e-12:
+            a_i, b_i = np.polyfit(i_arr, q_ls_arr, 1)
+            q_i_pred = a_i * i_arr + b_i
+            r2_i = 1.0 - float(np.sum((q_ls_arr - q_i_pred) ** 2)) / max(ss_tot_q, 1e-12)
+        else:
+            a_i, b_i, r2_i = 0.0, 0.0, 0.0
         i_zero_est = -b_i / a_i if abs(a_i) > 1e-9 else 4.0
 
         self.calib_fits = {
             "a_rot": float(a_rot),
             "b_rot": float(b_rot),
             "r2_rot": float(r2_rot),
-            "e_min": float(np.min(e_arr)),
-            "e_max": float(np.max(e_arr)),
+            "e_min": float(np.min(e_arr)) if len(e_arr) > 0 else 0.0,
+            "e_max": float(np.max(e_arr)) if len(e_arr) > 0 else 0.0,
             "a_or": float(a_or),
             "n_or": float(n_or),
             "r2_or": float(r2_or),
@@ -960,9 +982,9 @@ class Lab6FluidPumps:
         doc = create_lab_document("Εργαστηριακή Άσκηση 6: Μετρήσεις Μηχανικής Ρευστών και Αντλίες")
 
         # Ενότητα 5.1
-        doc.add_heading("5.1 Καμπύλες Βαθμονόμησης Ροομέτρων (Σταθμός Α1)", level=1)
+        add_formatted_heading(doc, "5.1 Καμπύλες Βαθμονόμησης Ροομέτρων (Σταθμός Α1)", level=1)
         f = self.calib_fits
-        doc.add_paragraph(
+        add_formatted_paragraph(doc, 
             f"• Συνθήκες αέρα: T_amb = {self.t_amb_c:.1f} °C, P_atm = {self.p_atm_pa:.0f} Pa → "
             f"ρ_air = {self.air_props['rho']:.3f} kg/m³, μ_air = {self.air_props['mu']:.3e} Pa·s, "
             f"συντελεστής αναγωγής Q_n/Q_a = {self.air_norm_factor:.4f}\n"
@@ -976,7 +998,7 @@ class Lab6FluidPumps:
             f"Q = {f['a_i']:.5f}·I {f['b_i']:+.5f} [L/s] (R² = {f['r2_i']:.4f}, I_0 = {f['i_zero_est']:.2f} mA)"
         )
         if not self.calib_res_df.empty:
-            doc.add_paragraph(self._format_calib_step(self.calib_res_df.iloc[0]))
+            add_formatted_paragraph(doc, self._format_calib_step(self.calib_res_df.iloc[0]))
             t_cal = pd.DataFrame({
                 "E_rot (-)": self.calib_res_df["E_rot"].round(1),
                 "I (mA)": self.calib_res_df["I_mA"].round(2),
@@ -997,10 +1019,10 @@ class Lab6FluidPumps:
             self._embed_figure(doc, fig_fn)
 
         # Ενότητα 5.2
-        doc.add_heading("5.2 Τοπικές Απώλειες και Συντελεστής Darcy f_D (Σταθμός Α2)", level=1)
+        add_formatted_heading(doc, "5.2 Τοπικές Απώλειες και Συντελεστής Darcy f_D (Σταθμός Α2)", level=1)
         fc = self.station_a_flow_check
         ds = self.darcy_summary
-        doc.add_paragraph(
+        add_formatted_paragraph(doc, 
             f"• Τριπλός έλεγχος σταθερότητας παροχής: Q_rot(E={self.rotameter_ref_reading:.1f}) = {fc['Q_from_rot_Ls']:.3f} L/s, "
             f"Q_I(I={self.orifice_ref_ma:.1f} mA) = {fc['Q_from_I_Ls']:.3f} L/s, "
             f"Q_ΔP(ΔP={fc['dP_ref_Pa']:.1f} Pa) = {fc['Q_from_dP_Ls']:.3f} L/s → "
@@ -1023,10 +1045,10 @@ class Lab6FluidPumps:
         self._embed_figure(doc, self.plot_station_a_valve_b)
 
         # Ενότητα 5.3
-        doc.add_heading("5.3 Φυγοκεντρικές Αντλίες & Σπηλαίωση (Σταθμός Β)", level=1)
+        add_formatted_heading(doc, "5.3 Φυγοκεντρικές Αντλίες & Σπηλαίωση (Σταθμός Β)", level=1)
         cav = self.cavitation_res
         pf = self.pump_fits
-        doc.add_paragraph(
+        add_formatted_paragraph(doc, 
             f"• Παραδοχές αναφοράς: Στάθμη δεξαμενής z_tank = {self.z_tank_m:.2f} m ως προς τον άξονα αντλίας, "
             f"P_v({self.t_amb_c:.1f} °C) = {cav['P_v_kPa']:.2f} kPa, D_manifold = {self.manifold_d_m*1000:.0f} mm.\n"
             f"• 5.3.1 Έναρξη σπηλαίωσης: P_cav,gauge = {cav['P_cav_gauge_bar']:.2f} bar → "
@@ -1035,7 +1057,7 @@ class Lab6FluidPumps:
             f"Μονή H_0 = {pf['single_H0']:.2f} m, Παράλληλα H_0 = {pf['parallel_H0']:.2f} m, Σε Σειρά H_0 = {pf['series_H0']:.2f} m"
         )
         if not self.pump1_res_df.empty:
-            doc.add_paragraph(self._format_pump1_step(self.pump1_res_df.iloc[0]))
+            add_formatted_paragraph(doc, self._format_pump1_step(self.pump1_res_df.iloc[0]))
             t_p1 = pd.DataFrame({
                 "Γραμμή": self.pump1_res_df["line"],
                 "Q (L/min)": self.pump1_res_df["Q_Lmin"].round(2),
@@ -1048,7 +1070,7 @@ class Lab6FluidPumps:
             add_styled_table(doc, t_p1)
 
         if not self.parallel_res_df.empty:
-            doc.add_heading("5.3.4β Παράλληλη Σύνδεση (Αντλία 1 + Αντλία 2)", level=2)
+            add_formatted_heading(doc, "5.3.4β Παράλληλη Σύνδεση (Αντλία 1 + Αντλία 2)", level=2)
             t_par = pd.DataFrame({
                 "Γραμμή": self.parallel_res_df["line"],
                 "Q₁ (L/min)": self.parallel_res_df["Q1_Lmin"].round(2),
@@ -1062,7 +1084,7 @@ class Lab6FluidPumps:
             add_styled_table(doc, t_par)
 
         if not self.series_res_df.empty:
-            doc.add_heading("5.3.4γ Σύνδεση σε Σειρά (Αντλία 1 + Αντλία 2)", level=2)
+            add_formatted_heading(doc, "5.3.4γ Σύνδεση σε Σειρά (Αντλία 1 + Αντλία 2)", level=2)
             t_ser = pd.DataFrame({
                 "Γραμμή": self.series_res_df["line"],
                 "Q (L/min)": self.series_res_df["Q_Lmin"].round(2),
@@ -1078,7 +1100,7 @@ class Lab6FluidPumps:
             self._embed_figure(doc, fig_fn)
 
         # Ενότητα 5.4
-        doc.add_heading("5.4 Αντλία Διαφράγματος Διπλής Δράσης (Σταθμός Γ1)", level=1)
+        add_formatted_heading(doc, "5.4 Αντλία Διαφράγματος Διπλής Δράσης (Σταθμός Γ1)", level=1)
         if not self.diaphragm_res_df.empty:
             t_dia = pd.DataFrame({
                 "P_air (bar)": self.diaphragm_res_df["P_air_bar"].round(2),
@@ -1091,9 +1113,9 @@ class Lab6FluidPumps:
         self._embed_figure(doc, self.plot_station_c_diaphragm)
 
         # Ενότητα 5.5
-        doc.add_heading("5.5 Γραναζωτή Αντλία Λαδιού SAE 90 (Σταθμός Γ2)", level=1)
+        add_formatted_heading(doc, "5.5 Γραναζωτή Αντλία Λαδιού SAE 90 (Σταθμός Γ2)", level=1)
         if not self.gear_res_df.empty:
-            doc.add_paragraph(self._format_gear_step(self.gear_res_df.iloc[0]))
+            add_formatted_paragraph(doc, self._format_gear_step(self.gear_res_df.iloc[0]))
             t_gear = pd.DataFrame({
                 "Αγωγός": self.gear_res_df["outlet_line"],
                 "N (rpm)": self.gear_res_df["N_rpm"].round(1),
@@ -1110,13 +1132,13 @@ class Lab6FluidPumps:
 
         # Παράρτημα
         doc.add_page_break()
-        doc.add_heading("Παράρτημα: Αναλυτικοί Υπολογισμοί Υπόλοιπων Μετρήσεων", level=1)
+        add_formatted_heading(doc, "Παράρτημα: Αναλυτικοί Υπολογισμοί Υπόλοιπων Μετρήσεων", level=1)
         for i in range(1, len(self.calib_res_df)):
-            doc.add_paragraph(self._format_calib_step(self.calib_res_df.iloc[i]))
+            add_formatted_paragraph(doc, self._format_calib_step(self.calib_res_df.iloc[i]))
         for i in range(1, len(self.pump1_res_df)):
-            doc.add_paragraph(self._format_pump1_step(self.pump1_res_df.iloc[i]))
+            add_formatted_paragraph(doc, self._format_pump1_step(self.pump1_res_df.iloc[i]))
         for i in range(1, len(self.gear_res_df)):
-            doc.add_paragraph(self._format_gear_step(self.gear_res_df.iloc[i]))
+            add_formatted_paragraph(doc, self._format_gear_step(self.gear_res_df.iloc[i]))
 
         out_buf = io.BytesIO()
         doc.save(out_buf)

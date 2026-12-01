@@ -6,7 +6,13 @@ import numpy as np
 import pandas as pd
 from docx.shared import Inches
 
-from utils.docx_helpers import add_styled_table, create_lab_document
+from utils.docx_helpers import (
+    add_formatted_heading,
+    add_formatted_paragraph,
+    add_styled_table,
+    create_lab_document,
+)
+from utils.security import validate_dataframe_bounds
 
 
 class HeatTransferFinalReport:
@@ -47,6 +53,11 @@ class HeatTransferFinalReport:
 
     def calculate(self) -> pd.DataFrame:
         """Εκτελεί τους υπολογισμούς i–vii για όλες τις έγκυρες μετρήσεις."""
+        if self.R <= 0 or self.A <= 0 or self.p_amb <= 0 or self.D <= 0:
+            self.results_df = pd.DataFrame()
+            self.summary = {}
+            return self.results_df
+
         req_cols = ["V (Volt)", "ΔP (mmH2O)", "Ta (°C)", "Ts (°C)"]
         records = []
 
@@ -59,6 +70,9 @@ class HeatTransferFinalReport:
                 dP_mmH2O = float(row["ΔP (mmH2O)"])
                 Ta = float(row["Ta (°C)"])
                 Ts = float(row["Ts (°C)"])
+
+                if V == 0 and dP_mmH2O == 0 and Ta == 0 and Ts == 0:
+                    continue
 
                 nu_ov = float(row["ν (10⁻⁶ m²/s)"]) if not pd.isna(row.get("ν (10⁻⁶ m²/s)", np.nan)) else 0.0
                 k_ov = float(row["k (W/m·K)"]) if not pd.isna(row.get("k (W/m·K)", np.nan)) else 0.0
@@ -276,18 +290,18 @@ class HeatTransferFinalReport:
         doc = create_lab_document("ΕΡΓΑΣΤΗΡΙΑΚΗ ΑΣΚΗΣΗ 7: ΣΥΝΤΕΛΕΣΤΗΣ ΜΕΤΑΦΟΡΑΣ ΘΕΡΜΟΤΗΤΑΣ")
 
         # 1. Πίνακας Πειραματικών Μετρήσεων
-        doc.add_heading("1. Πίνακας Πειραματικών Μετρήσεων", level=1)
+        add_formatted_heading(doc, "1. Πίνακας Πειραματικών Μετρήσεων", level=1)
         t_meas_df = self.results_df[["Αριθμός πειράματος", "Σειρά Πειράματος", "V (Volt)", "ΔP (mmH2O)", "Ta (°C)", "Ts (°C)"]].copy()
         add_styled_table(doc, t_meas_df, font_size=9)
 
         # 2. Υπολογισμοί (i–ix)
-        doc.add_heading("2. Υπολογισμοί", level=1)
+        add_formatted_heading(doc, "2. Υπολογισμοί", level=1)
         rep_row = self.results_df[self.results_df["Αριθμός πειράματος"] == self.rep_idx].iloc[0]
-        doc.add_paragraph(self._format_measurement_steps(rep_row))
+        add_formatted_paragraph(doc, self._format_measurement_steps(rep_row))
 
         fig1, fig2 = self.generate_plots()
 
-        doc.add_paragraph("viii. Διάγραμμα διαφοράς θερμοκρασίας (Ts - Ta) συναρτήσει του N_Re (σταθερή ηλεκτρική τάση V):")
+        add_formatted_paragraph(doc, "viii. Διάγραμμα διαφοράς θερμοκρασίας (Ts - Ta) συναρτήσει του N_Re (σταθερή ηλεκτρική τάση V):")
         if fig1 is not None:
             buf1 = io.BytesIO()
             fig1.savefig(buf1, format="png", dpi=300, bbox_inches="tight")
@@ -295,7 +309,7 @@ class HeatTransferFinalReport:
             buf1.seek(0)
             doc.add_picture(buf1, width=Inches(5.8))
 
-        doc.add_paragraph("ix. Διάγραμμα διαφοράς θερμοκρασίας (Ts - Ta) συναρτήσει της επιβαλλόμενης τάσης V (σταθερός αριθμός N_Re):")
+        add_formatted_paragraph(doc, "ix. Διάγραμμα διαφοράς θερμοκρασίας (Ts - Ta) συναρτήσει της επιβαλλόμενης τάσης V (σταθερός αριθμός N_Re):")
         if fig2 is not None:
             buf2 = io.BytesIO()
             fig2.savefig(buf2, format="png", dpi=300, bbox_inches="tight")
@@ -304,7 +318,7 @@ class HeatTransferFinalReport:
             doc.add_picture(buf2, width=Inches(5.8))
 
         # 3. Πίνακας Αποτελεσμάτων
-        doc.add_heading("3. Πίνακας Αποτελεσμάτων", level=1)
+        add_formatted_heading(doc, "3. Πίνακας Αποτελεσμάτων", level=1)
         t_res_df = pd.DataFrame({
             "Αριθμός πειράματος": self.results_df["Αριθμός πειράματος"],
             "Q̇ (W)": self.results_df["Q (W)"].map(lambda v: f"{v:.3f}"),
@@ -319,7 +333,7 @@ class HeatTransferFinalReport:
 
         # Παράρτημα (σε νέα σελίδα)
         doc.add_page_break()
-        doc.add_heading("Παράρτημα: Αναλυτικοί Υπολογισμοί Υπολοίπων Μετρήσεων & Ιδιότητες Αέρα", level=1)
+        add_formatted_heading(doc, "Παράρτημα: Αναλυτικοί Υπολογισμοί Υπολοίπων Μετρήσεων & Ιδιότητες Αέρα", level=1)
         prop_df = pd.DataFrame({
             "Αριθμός πειράματος": self.results_df["Αριθμός πειράματος"],
             "Ta (°C)": self.results_df["Ta (°C)"],
@@ -330,19 +344,56 @@ class HeatTransferFinalReport:
             "Απόκλιση (%)": self.results_df["Απόκλιση (%)"].map(lambda v: f"{v:.2f}%"),
         })
         add_styled_table(doc, prop_df, font_size=9)
-        doc.add_paragraph("\n")
+        add_formatted_paragraph(doc, "\n")
 
         other_rows = self.results_df[self.results_df["Αριθμός πειράματος"] != self.rep_idx]
         if other_rows.empty:
-            doc.add_paragraph("Δεν υπάρχουν επιπλέον μετρήσεις πέραν της αντιπροσωπευτικής.")
+            add_formatted_paragraph(doc, "Δεν υπάρχουν επιπλέον μετρήσεις πέραν της αντιπροσωπευτικής.")
         else:
             for _, r in other_rows.iterrows():
-                p_hdr = doc.add_paragraph()
-                run_h = p_hdr.add_run(f"Πείραμα #{int(r['Αριθμός πειράματος'])} ({r['Σειρά Πειράματος']}):")
-                run_h.bold = True
-                doc.add_paragraph(self._format_measurement_steps(r))
+                add_formatted_paragraph(
+                    doc,
+                    f"Πείραμα #{int(r['Αριθμός πειράματος'])} ({r['Σειρά Πειράματος']}):",
+                    bold=True,
+                )
+                add_formatted_paragraph(doc, self._format_measurement_steps(r))
 
         out_buf = io.BytesIO()
         doc.save(out_buf)
         out_buf.seek(0)
         return out_buf
+
+    def validate_physical_bounds(self) -> list[str]:
+        """Ελέγχει φυσικά όρια (π.χ. Ts < 100 °C) και ασυνέπειες μετρήσεων."""
+        warnings: list[str] = []
+        if not self.meas_raw.empty:
+            warnings.extend(validate_dataframe_bounds(self.meas_raw, table_name="Πειραματικές Μετρήσεις"))
+        if not self.results_df.empty:
+            if (self.results_df["Ts - Ta (°C)"] <= 0).any():
+                warnings.append("Εντοπίστηκε μέτρηση με Ts ≤ Ta (μη θετική διαφορά θερμοκρασίας).")
+            if (self.results_df["ΔP (mmH2O)"] < 0).any():
+                warnings.append("Εντοπίστηκε αρνητική πτώση πίεσης ΔP < 0 mmH₂O.")
+        if self.summary and self.summary.get("Ts_max", 0.0) >= 100.0:
+            warnings.append(
+                f"Η μέγιστη θερμοκρασία επιφάνειας ({self.summary['Ts_max']:.1f} °C) υπερβαίνει το όριο των 100 °C."
+            )
+        return warnings
+
+    def get_summary_for_ai(self) -> dict:
+        """Επιστρέφει καθαρό λεξικό σύνοψης αποτελεσμάτων για τον AI reviewer."""
+        if not self.summary:
+            return {"lab": "Άσκηση 7: Συντελεστής Μεταφοράς Θερμότητας"}
+        s = self.summary
+        return {
+            "lab": "Άσκηση 7: Συντελεστής Μεταφοράς Θερμότητας",
+            "A_m2": round(float(s["A_m2"]), 6),
+            "h_exp_mean_W_m2C": round(float(s["h_exp_mean"]), 2),
+            "h_th_mean_W_m2C": round(float(s["h_th_mean"]), 2),
+            "err_mean_pct": round(float(s["err_mean_pct"]), 2),
+            "err_min_pct": round(float(s["err_min_pct"]), 2),
+            "Ts_max_C": round(float(s["Ts_max"]), 2),
+            "Re_min": round(float(s["Re_min"]), 1),
+            "Re_max": round(float(s["Re_max"]), 1),
+            "r2_re": round(float(s["r2_re"]), 4),
+            "r2_v": round(float(s["r2_v"]), 4),
+        }
