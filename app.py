@@ -1,6 +1,6 @@
 import streamlit as st
 
-from utils.ai_reviewer import review_lab_results
+
 from views import lab2_ui, lab3_ui, lab5_ui, lab6_ui, lab7_ui
 
 st.set_page_config(page_title="ChemEng Labs", page_icon="⚗️", layout="wide")

@@ -10,11 +10,29 @@ def _zero_lab7_df() -> pd.DataFrame:
     s_v = HeatTransferFinalReport.SERIES_CONST_V
     return pd.DataFrame(
         [
-            {"Σειρά Πειράματος": s_re, "V (Volt)": 0.0, "ΔP (mmH2O)": 0.0, "Ta (°C)": 0.0, "Ts (°C)": 0.0, "ν (10⁻⁶ m²/s)": 0.0, "k (W/m·K)": 0.0, "N_Pr": 0.0}
+            {
+                "Σειρά Πειράματος": s_re,
+                "V (Volt)": 0.0,
+                "ΔP (mmH2O)": 0.0,
+                "Ta (°C)": 0.0,
+                "Ts (°C)": 0.0,
+                "ν (10⁻⁶ m²/s)": 0.0,
+                "k (W/m·K)": 0.0,
+                "N_Pr": 0.0,
+            }
             for _ in range(4)
         ]
         + [
-            {"Σειρά Πειράματος": s_v, "V (Volt)": 0.0, "ΔP (mmH2O)": 0.0, "Ta (°C)": 0.0, "Ts (°C)": 0.0, "ν (10⁻⁶ m²/s)": 0.0, "k (W/m·K)": 0.0, "N_Pr": 0.0}
+            {
+                "Σειρά Πειράματος": s_v,
+                "V (Volt)": 0.0,
+                "ΔP (mmH2O)": 0.0,
+                "Ta (°C)": 0.0,
+                "Ts (°C)": 0.0,
+                "ν (10⁻⁶ m²/s)": 0.0,
+                "k (W/m·K)": 0.0,
+                "N_Pr": 0.0,
+            }
             for _ in range(4)
         ]
     )
@@ -25,14 +43,86 @@ def _sample_lab7_df() -> pd.DataFrame:
     s_v = HeatTransferFinalReport.SERIES_CONST_V
     return pd.DataFrame(
         [
-            {"Σειρά Πειράματος": s_re, "V (Volt)": 10.0, "ΔP (mmH2O)": 3.0, "Ta (°C)": 24.2, "Ts (°C)": 28.6, "ν (10⁻⁶ m²/s)": 0.0, "k (W/m·K)": 0.0, "N_Pr": 0.0},
-            {"Σειρά Πειράματος": s_re, "V (Volt)": 20.0, "ΔP (mmH2O)": 3.0, "Ta (°C)": 24.7, "Ts (°C)": 44.3, "ν (10⁻⁶ m²/s)": 0.0, "k (W/m·K)": 0.0, "N_Pr": 0.0},
-            {"Σειρά Πειράματος": s_re, "V (Volt)": 30.0, "ΔP (mmH2O)": 3.0, "Ta (°C)": 25.7, "Ts (°C)": 71.7, "ν (10⁻⁶ m²/s)": 0.0, "k (W/m·K)": 0.0, "N_Pr": 0.0},
-            {"Σειρά Πειράματος": s_re, "V (Volt)": 40.0, "ΔP (mmH2O)": 3.0, "Ta (°C)": 26.0, "Ts (°C)": 97.9, "ν (10⁻⁶ m²/s)": 0.0, "k (W/m·K)": 0.0, "N_Pr": 0.0},
-            {"Σειρά Πειράματος": s_v,  "V (Volt)": 30.0, "ΔP (mmH2O)": 3.0, "Ta (°C)": 25.7, "Ts (°C)": 71.7, "ν (10⁻⁶ m²/s)": 0.0, "k (W/m·K)": 0.0, "N_Pr": 0.0},
-            {"Σειρά Πειράματος": s_v,  "V (Volt)": 30.0, "ΔP (mmH2O)": 5.0, "Ta (°C)": 26.6, "Ts (°C)": 68.7, "ν (10⁻⁶ m²/s)": 0.0, "k (W/m·K)": 0.0, "N_Pr": 0.0},
-            {"Σειρά Πειράματος": s_v,  "V (Volt)": 30.0, "ΔP (mmH2O)": 7.0, "Ta (°C)": 26.7, "Ts (°C)": 65.8, "ν (10⁻⁶ m²/s)": 0.0, "k (W/m·K)": 0.0, "N_Pr": 0.0},
-            {"Σειρά Πειράματος": s_v,  "V (Volt)": 30.0, "ΔP (mmH2O)": 7.5, "Ta (°C)": 26.8, "Ts (°C)": 66.1, "ν (10⁻⁶ m²/s)": 0.0, "k (W/m·K)": 0.0, "N_Pr": 0.0},
+            {
+                "Σειρά Πειράματος": s_re,
+                "V (Volt)": 10.0,
+                "ΔP (mmH2O)": 3.0,
+                "Ta (°C)": 24.2,
+                "Ts (°C)": 28.6,
+                "ν (10⁻⁶ m²/s)": 0.0,
+                "k (W/m·K)": 0.0,
+                "N_Pr": 0.0,
+            },
+            {
+                "Σειρά Πειράματος": s_re,
+                "V (Volt)": 20.0,
+                "ΔP (mmH2O)": 3.0,
+                "Ta (°C)": 24.7,
+                "Ts (°C)": 44.3,
+                "ν (10⁻⁶ m²/s)": 0.0,
+                "k (W/m·K)": 0.0,
+                "N_Pr": 0.0,
+            },
+            {
+                "Σειρά Πειράματος": s_re,
+                "V (Volt)": 30.0,
+                "ΔP (mmH2O)": 3.0,
+                "Ta (°C)": 25.7,
+                "Ts (°C)": 71.7,
+                "ν (10⁻⁶ m²/s)": 0.0,
+                "k (W/m·K)": 0.0,
+                "N_Pr": 0.0,
+            },
+            {
+                "Σειρά Πειράματος": s_re,
+                "V (Volt)": 40.0,
+                "ΔP (mmH2O)": 3.0,
+                "Ta (°C)": 26.0,
+                "Ts (°C)": 97.9,
+                "ν (10⁻⁶ m²/s)": 0.0,
+                "k (W/m·K)": 0.0,
+                "N_Pr": 0.0,
+            },
+            {
+                "Σειρά Πειράματος": s_v,
+                "V (Volt)": 30.0,
+                "ΔP (mmH2O)": 3.0,
+                "Ta (°C)": 25.7,
+                "Ts (°C)": 71.7,
+                "ν (10⁻⁶ m²/s)": 0.0,
+                "k (W/m·K)": 0.0,
+                "N_Pr": 0.0,
+            },
+            {
+                "Σειρά Πειράματος": s_v,
+                "V (Volt)": 30.0,
+                "ΔP (mmH2O)": 5.0,
+                "Ta (°C)": 26.6,
+                "Ts (°C)": 68.7,
+                "ν (10⁻⁶ m²/s)": 0.0,
+                "k (W/m·K)": 0.0,
+                "N_Pr": 0.0,
+            },
+            {
+                "Σειρά Πειράματος": s_v,
+                "V (Volt)": 30.0,
+                "ΔP (mmH2O)": 7.0,
+                "Ta (°C)": 26.7,
+                "Ts (°C)": 65.8,
+                "ν (10⁻⁶ m²/s)": 0.0,
+                "k (W/m·K)": 0.0,
+                "N_Pr": 0.0,
+            },
+            {
+                "Σειρά Πειράματος": s_v,
+                "V (Volt)": 30.0,
+                "ΔP (mmH2O)": 7.5,
+                "Ta (°C)": 26.8,
+                "Ts (°C)": 66.1,
+                "ν (10⁻⁶ m²/s)": 0.0,
+                "k (W/m·K)": 0.0,
+                "N_Pr": 0.0,
+            },
         ]
     )
 
@@ -50,7 +140,9 @@ def render():
         st.session_state["lab7_meas_df"] = _zero_lab7_df()
 
     with st.expander("Δοκιμή με ενδεικτικά δεδομένα"):
-        st.caption("Μπορείτε να φορτώσετε ενδεικτικές πειραματικές μετρήσεις για να δείτε τη λειτουργία της εφαρμογής.")
+        st.caption(
+            "Μπορείτε να φορτώσετε ενδεικτικές πειραματικές μετρήσεις για να δείτε τη λειτουργία της εφαρμογής."
+        )
         if st.button("Φόρτωση ενδεικτικών δεδομένων", key="l7_load_sample"):
             st.session_state["lab7_meas_df"] = _sample_lab7_df()
             st.session_state.pop("lab7_meas_ed", None)
@@ -60,11 +152,19 @@ def render():
 
     with st.expander("1. Σταθερές Διάταξης", expanded=True):
         c1, c2, c3, c4, c5 = st.columns(5)
-        D_mm = c1.number_input("Διάμετρος κυλίνδρου D (mm)", value=15.8, min_value=0.1, step=0.1)
-        L_mm = c2.number_input("Μήκος κυλίνδρου L (mm)", value=62.5, min_value=0.1, step=0.1)
+        D_mm = c1.number_input(
+            "Διάμετρος κυλίνδρου D (mm)", value=15.8, min_value=0.1, step=0.1
+        )
+        L_mm = c2.number_input(
+            "Μήκος κυλίνδρου L (mm)", value=62.5, min_value=0.1, step=0.1
+        )
         R_ohm = c3.number_input("Αντίσταση R (Ω)", value=66.0, min_value=0.1, step=0.5)
-        p_amb = c4.number_input("Πίεση περιβάλλοντος p (Pa)", value=101325.0, min_value=50000.0, step=100.0)
-        rep_meas_num = c5.number_input("Αντιπροσωπευτικό πείραμα (#)", value=1, min_value=1, step=1)
+        p_amb = c4.number_input(
+            "Πίεση περιβάλλοντος p (Pa)", value=101325.0, min_value=50000.0, step=100.0
+        )
+        rep_meas_num = c5.number_input(
+            "Αντιπροσωπευτικό πείραμα (#)", value=1, min_value=1, step=1
+        )
 
     st.subheader("2. Πειραματικές Μετρήσεις")
     st.caption(
@@ -93,11 +193,16 @@ def render():
         key="lab7_meas_ed",
     )
 
-    if st.button("🚀 Εκτέλεση Υπολογισμών (Άσκηση 7)", type="primary", use_container_width=True):
+    if st.button(
+        "🚀 Εκτέλεση Υπολογισμών (Άσκηση 7)", type="primary", use_container_width=True
+    ):
         st.session_state.lab7_ai_review = None
         constants7 = {
-            "D_mm": D_mm, "L_mm": L_mm, "R_ohm": R_ohm,
-            "p_amb": p_amb, "rep_meas_num": rep_meas_num,
+            "D_mm": D_mm,
+            "L_mm": L_mm,
+            "R_ohm": R_ohm,
+            "p_amb": p_amb,
+            "rep_meas_num": rep_meas_num,
         }
         rep7 = HeatTransferFinalReport(constants7, edited_lab7)
         res7_df = rep7.calculate()
@@ -113,7 +218,9 @@ def render():
             }
 
     if st.session_state.lab7_out is None:
-        st.info("Εισάγετε τις πειραματικές σας μετρήσεις στους παραπάνω πίνακες για να εκτελεστούν οι υπολογισμοί.")
+        st.info(
+            "Εισάγετε τις πειραματικές σας μετρήσεις στους παραπάνω πίνακες για να εκτελεστούν οι υπολογισμοί."
+        )
         return None
 
     out7 = st.session_state.lab7_out
@@ -129,27 +236,62 @@ def render():
 
     k1, k2, k3, k4 = st.columns(4)
     k1.metric("Μέσος hπₑᵢᵣ", f"{s7['h_exp_mean']:.2f} W/m²·°C")
-    k2.metric("Μέσος hθₑωᵣ", f"{s7['h_th_mean']:.2f} W/m²·°C", f"{s7['err_mean_pct']:.2f}% μέση απόκλιση")
+    k2.metric(
+        "Μέσος hθₑωᵣ",
+        f"{s7['h_th_mean']:.2f} W/m²·°C",
+        f"{s7['err_mean_pct']:.2f}% μέση απόκλιση",
+    )
     k3.metric("Επιφάνεια A", f"{s7['A_m2']:.6f} m²")
     k4.metric("Εύρος Nᵣₑ", f"{s7['Re_min']:.0f} – {s7['Re_max']:.0f}")
 
-    tab1, tab2, tab3, tab4 = st.tabs([
-        "📝 Υπολογισμοί (i–vii)",
-        "📊 Διαγράμματα (viii–ix)",
-        "📋 Πίνακας Αποτελεσμάτων",
-        "📑 Παράρτημα (Όλες οι Πράξεις)",
-    ])
+    tab1, tab2, tab3, tab4 = st.tabs(
+        [
+            "📝 Υπολογισμοί (i–vii)",
+            "📊 Διαγράμματα (viii–ix)",
+            "📋 Πίνακας Αποτελεσμάτων",
+            "📑 Παράρτημα (Όλες οι Πράξεις)",
+        ]
+    )
 
     with tab1:
         r_rep = res7_df[res7_df["Αριθμός πειράματος"] == rep7.rep_idx].iloc[0]
-        st.write(f"#### Αντιπροσωπευτικό Πείραμα #{rep7.rep_idx} ({r_rep['Σειρά Πειράματος']})")
-        st.latex(r"\text{i. } \dot{Q} = \frac{V^2}{R} = " + f"{r_rep['Q (W)']:.3f}" + r"\text{ W}")
-        st.latex(r"\text{ii. } \Phi = \frac{\dot{Q}}{A} = " + f"{r_rep['Φ (W/m²)']:.3f}" + r"\text{ W/m}^2 \quad (A = " + f"{rep7.A:.6f}" + r"\text{ m}^2)")
-        st.latex(r"\text{iii. } T_s - T_a = " + f"{r_rep['Ts - Ta (°C)']:.1f}" + r"\;^\circ\text{C}")
-        st.latex(r"\text{iv. } u = 74.294\sqrt{\frac{(T_a + 273.15)\Delta P}{p}} = " + f"{r_rep['U (m/s)']:.3f}" + r"\text{ m/s}")
+        st.write(
+            f"#### Αντιπροσωπευτικό Πείραμα #{rep7.rep_idx} ({r_rep['Σειρά Πειράματος']})"
+        )
+        st.latex(
+            r"\text{i. } \dot{Q} = \frac{V^2}{R} = "
+            + f"{r_rep['Q (W)']:.3f}"
+            + r"\text{ W}"
+        )
+        st.latex(
+            r"\text{ii. } \Phi = \frac{\dot{Q}}{A} = "
+            + f"{r_rep['Φ (W/m²)']:.3f}"
+            + r"\text{ W/m}^2 \quad (A = "
+            + f"{rep7.A:.6f}"
+            + r"\text{ m}^2)"
+        )
+        st.latex(
+            r"\text{iii. } T_s - T_a = "
+            + f"{r_rep['Ts - Ta (°C)']:.1f}"
+            + r"\;^\circ\text{C}"
+        )
+        st.latex(
+            r"\text{iv. } u = 74.294\sqrt{\frac{(T_a + 273.15)\Delta P}{p}} = "
+            + f"{r_rep['U (m/s)']:.3f}"
+            + r"\text{ m/s}"
+        )
         st.latex(r"\text{v. } N_{Re} = \frac{u D}{\nu} = " + f"{r_rep['N_Re']:.0f}")
-        st.latex(r"\text{vi. } h_{\pi\epsilon\iota\rho} = \frac{\dot{Q}}{A(T_s - T_a)} = " + f"{r_rep['h_πειρ (W/m² °C)']:.3f}" + r"\text{ W/(m}^2\cdot^\circ\text{C)}")
-        st.latex(r"\text{vii. } h_{\theta\epsilon\omega\rho} = \frac{N_{Nu} k}{D} = " + f"{r_rep['h_θεωρ (W/m² °C)']:.3f}" + r"\text{ W/(m}^2\cdot^\circ\text{C)} \quad (N_{Nu} = " + f"{r_rep['N_Nu']:.3f})")
+        st.latex(
+            r"\text{vi. } h_{\pi\epsilon\iota\rho} = \frac{\dot{Q}}{A(T_s - T_a)} = "
+            + f"{r_rep['h_πειρ (W/m² °C)']:.3f}"
+            + r"\text{ W/(m}^2\cdot^\circ\text{C)}"
+        )
+        st.latex(
+            r"\text{vii. } h_{\theta\epsilon\omega\rho} = \frac{N_{Nu} k}{D} = "
+            + f"{r_rep['h_θεωρ (W/m² °C)']:.3f}"
+            + r"\text{ W/(m}^2\cdot^\circ\text{C)} \quad (N_{Nu} = "
+            + f"{r_rep['N_Nu']:.3f})"
+        )
 
     with tab2:
         fig1, fig2 = rep7.generate_plots()
@@ -160,12 +302,23 @@ def render():
             _render_fig(fig2)
 
     with tab3:
-        cols_res = ["Αριθμός πειράματος", "Q (W)", "Φ (W/m²)", "Ts - Ta (°C)", "U (m/s)", "N_Re", "h_πειρ (W/m² °C)", "h_θεωρ (W/m² °C)"]
+        cols_res = [
+            "Αριθμός πειράματος",
+            "Q (W)",
+            "Φ (W/m²)",
+            "Ts - Ta (°C)",
+            "U (m/s)",
+            "N_Re",
+            "h_πειρ (W/m² °C)",
+            "h_θεωρ (W/m² °C)",
+        ]
         st.dataframe(res7_df[cols_res], use_container_width=True, hide_index=True)
 
     with tab4:
         for _, r in res7_df[res7_df["Αριθμός πειράματος"] != rep7.rep_idx].iterrows():
-            with st.expander(f"Πείραμα #{int(r['Αριθμός πειράματος'])} ({r['Σειρά Πειράματος']})"):
+            with st.expander(
+                f"Πείραμα #{int(r['Αριθμός πειράματος'])} ({r['Σειρά Πειράματος']})"
+            ):
                 st.code(rep7._format_measurement_steps(r), language="text")
 
     return {
