@@ -12,6 +12,7 @@ from utils.docx_helpers import (
     add_styled_table,
     create_lab_document,
 )
+from utils.security import validate_dataframe_bounds
 
 # Πίνακας κορεσμού Forane 141b (R-141b) — Πηγή: NIST Chemistry WebBook (Παράρτημα Β)
 _NIST_R141B = pd.DataFrame([
@@ -115,6 +116,8 @@ class BoilingCondensationLab:
     def validate_physical_bounds(self) -> list[str]:
         """Ελέγχει φυσικά/κατασκευαστικά όρια της διάταξης H655 και ασυνέπειες μετρήσεων."""
         warnings = []
+        warnings.extend(validate_dataframe_bounds(self.boiling_df, table_name="Πίνακας Βρασμού"))
+        warnings.extend(validate_dataframe_bounds(self.sat_df, table_name="Πίνακας Κορεσμού"))
         if not self.boiling_df.empty:
             if (self.boiling_df["T_s_C"] > 160.0).any():
                 warnings.append("Εντοπίστηκε T_s > 160 °C (όριο θερμικού διακόπτη ασφαλείας της H655).")
