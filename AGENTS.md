@@ -3,7 +3,7 @@
 ## Protected Modules (Do NOT alter formulas or constants unless requested)
 - `labs/lab2_boiling_condensation.py`: NIST R-141b table, Rohsenow, CHF, U-coil, H655 limits (`T_s <= 160 °C`, `P_gauge <= 220 kPa`).
 - `labs/lab3_*.py`, `labs/lab5_*.py`, `labs/lab7_*.py`: Verified thermodynamic/transport calculations.
-- `utils/docx_helpers.py` & `utils/ai_reviewer.py`: Shared Word styling and Gemini API wrapper.
+- `utils/docx_helpers.py`: Shared Word styling.
 
 ## Mandatory Engineering & Code Standards
 - Always use SI units in calculations (`Pa`, `K`, `m`, `m³/s`, `W`) and convert explicitly from raw readings.
