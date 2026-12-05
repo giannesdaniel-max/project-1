@@ -46,7 +46,9 @@ def _colebrook_white(re_num: float, rel_roughness: float) -> float:
     inv_sqrt_f = -1.8 * math.log10(((rel_roughness / 3.7) ** 1.11) + (6.9 / re_num))
     f_val = 1.0 / (inv_sqrt_f**2)
     for _ in range(25):
-        rhs = -2.0 * math.log10((rel_roughness / 3.7) + (2.51 / (re_num * math.sqrt(f_val))))
+        rhs = -2.0 * math.log10(
+            (rel_roughness / 3.7) + (2.51 / (re_num * math.sqrt(f_val)))
+        )
         f_val = 1.0 / (rhs**2)
     return f_val
 
@@ -110,24 +112,53 @@ class Lab6FluidPumps:
         self.losses_df = losses_df.dropna(how="all").reset_index(drop=True).copy()
         self.rotameter_ref_reading = float(rotameter_ref_reading)
         self.orifice_ref_ma = float(orifice_ref_ma)
-        self.orifice_ref_dp_mmws = float(orifice_ref_dp_mmws) if orifice_ref_dp_mmws is not None else None
+        self.orifice_ref_dp_mmws = (
+            float(orifice_ref_dp_mmws) if orifice_ref_dp_mmws is not None else None
+        )
         self.u_vol_lit = max(float(u_vol_lit), 0.0)
         self.u_time_sec = max(float(u_time_sec), 0.0)
         self.k_elbow_lit = float(k_elbow_lit)
 
-        self.pump1_df = (pump1_df if pump1_df is not None else pd.DataFrame()).dropna(how="all").reset_index(drop=True).copy()
-        self.parallel_df = (parallel_df if parallel_df is not None else pd.DataFrame()).dropna(how="all").reset_index(drop=True).copy()
-        self.series_df = (series_df if series_df is not None else pd.DataFrame()).dropna(how="all").reset_index(drop=True).copy()
+        self.pump1_df = (
+            (pump1_df if pump1_df is not None else pd.DataFrame())
+            .dropna(how="all")
+            .reset_index(drop=True)
+            .copy()
+        )
+        self.parallel_df = (
+            (parallel_df if parallel_df is not None else pd.DataFrame())
+            .dropna(how="all")
+            .reset_index(drop=True)
+            .copy()
+        )
+        self.series_df = (
+            (series_df if series_df is not None else pd.DataFrame())
+            .dropna(how="all")
+            .reset_index(drop=True)
+            .copy()
+        )
         self.p_cav_bar = float(p_cav_bar)
         self.q1_max_lmin = float(q1_max_lmin)
         self.q2_max_lmin = float(q2_max_lmin)
         self.z_tank_m = float(z_tank_m)
         self.dz_pump_m = float(dz_pump_m)
 
-        self.diaphragm_df = (diaphragm_df if diaphragm_df is not None else pd.DataFrame()).dropna(how="all").reset_index(drop=True).copy()
-        self.gear_df = (gear_df if gear_df is not None else pd.DataFrame()).dropna(how="all").reset_index(drop=True).copy()
+        self.diaphragm_df = (
+            (diaphragm_df if diaphragm_df is not None else pd.DataFrame())
+            .dropna(how="all")
+            .reset_index(drop=True)
+            .copy()
+        )
+        self.gear_df = (
+            (gear_df if gear_df is not None else pd.DataFrame())
+            .dropna(how="all")
+            .reset_index(drop=True)
+            .copy()
+        )
         self.gear_q_max_lmin = float(gear_q_max_lmin)
-        self.gear_vd_input = float(gear_vd_cm3_rev) if gear_vd_cm3_rev is not None else None
+        self.gear_vd_input = (
+            float(gear_vd_cm3_rev) if gear_vd_cm3_rev is not None else None
+        )
 
         self.t_amb_c = float(t_amb_c)
         self.p_atm_pa = float(p_atm_pa)
@@ -164,25 +195,42 @@ class Lab6FluidPumps:
                 warnings.extend(validate_dataframe_bounds(check_df, table_name=name))
 
         if not self.calib_df.empty:
-            if (self.calib_df["V_lit"] <= 0).any() or (self.calib_df["t_sec"] <= 0).any():
-                warnings.append("Σταθμός Α: Μη θετικός όγκος V ή χρόνος t στη βαθμονόμηση.")
-            if (self.calib_df["I_mA"] < 3.5).any() or (self.calib_df["I_mA"] > 20.5).any():
-                warnings.append("Σταθμός Α: Ένδειξη ρεύματος I εκτός τυπικού εύρους 4–20 mA.")
+            if (self.calib_df["V_lit"] <= 0).any() or (
+                self.calib_df["t_sec"] <= 0
+            ).any():
+                warnings.append(
+                    "Σταθμός Α: Μη θετικός όγκος V ή χρόνος t στη βαθμονόμηση."
+                )
+            if (self.calib_df["I_mA"] < 3.5).any() or (
+                self.calib_df["I_mA"] > 20.5
+            ).any():
+                warnings.append(
+                    "Σταθμός Α: Ένδειξη ρεύματος I εκτός τυπικού εύρους 4–20 mA."
+                )
 
         if not self.losses_df.empty and "dP_78_mmWS" in self.losses_df.columns:
             dp78 = self.losses_df["dP_78_mmWS"].to_numpy(dtype=float)
-            if len(dp78) > 1 and np.min(dp78) > 0 and (np.max(dp78) / np.min(dp78)) > 5.0:
+            if (
+                len(dp78) > 1
+                and np.min(dp78) > 0
+                and (np.max(dp78) / np.min(dp78)) > 5.0
+            ):
                 warnings.append(
                     "Σταθμός Α: Απότομο άλμα στο ΔP_{7-8} (λόγος max/min > 5) — πιθανό outlier μέτρησης στη γωνία."
                 )
 
         p_cav_abs = self.p_cav_bar * 1e5 + self.p_atm_pa
         if p_cav_abs <= self.pv_water_pa:
-            warnings.append("Σταθμός Β: P_cav,abs ≤ P_v(T) — πλήρης εξάτμιση/σπηλαίωση στην αναρρόφηση.")
+            warnings.append(
+                "Σταθμός Β: P_cav,abs ≤ P_v(T) — πλήρης εξάτμιση/σπηλαίωση στην αναρρόφηση."
+            )
 
         if not self.series_df.empty:
             for idx, r in self.series_df.iterrows():
-                if float(r.get("P_out2_bar", 0.0)) > 1.0 and float(r.get("P_out_bar", 0.0)) <= 0.0:
+                if (
+                    float(r.get("P_out2_bar", 0.0)) > 1.0
+                    and float(r.get("P_out_bar", 0.0)) <= 0.0
+                ):
                     warnings.append(
                         f"Σταθμός Β (Σε σειρά, γραμμή {idx + 1}): P_εξ = 0 bar ενώ P_εξ2 = {r['P_out2_bar']} bar "
                         "(πιθανός τερματισμός μανομέτρου — χρησιμοποιήθηκε P_εξ2)."
@@ -225,26 +273,31 @@ class Lab6FluidPumps:
             q_ls = v_lit / t_sec
             q_norm_ls = q_ls * norm_factor
             q_m3s = q_ls * 1e-3
-            rel_unc_pct = 100.0 * math.sqrt((self.u_vol_lit / max(v_lit, 1e-6)) ** 2 + (self.u_time_sec / t_sec) ** 2)
+            rel_unc_pct = 100.0 * math.sqrt(
+                (self.u_vol_lit / max(v_lit, 1e-6)) ** 2
+                + (self.u_time_sec / t_sec) ** 2
+            )
             dp_pa = dp_mmws * self.mmws_to_pa
             u_ms = q_m3s / area_pipe
             re_num = (rho_a * u_ms * self.pipe_d_m) / mu_a
 
-            c_rows.append({
-                "Α/Α": idx + 1,
-                "E_rot": e_rot,
-                "I_mA": i_ma,
-                "dP_34_mmWS": dp_mmws,
-                "dP_34_Pa": dp_pa,
-                "V_lit": v_lit,
-                "t_sec": t_sec,
-                "Q_Ls": q_ls,
-                "Q_norm_Ls": q_norm_ls,
-                "u_Q_pct": rel_unc_pct,
-                "Q_m3s": q_m3s,
-                "u_ms": u_ms,
-                "Re": re_num,
-            })
+            c_rows.append(
+                {
+                    "Α/Α": idx + 1,
+                    "E_rot": e_rot,
+                    "I_mA": i_ma,
+                    "dP_34_mmWS": dp_mmws,
+                    "dP_34_Pa": dp_pa,
+                    "V_lit": v_lit,
+                    "t_sec": t_sec,
+                    "Q_Ls": q_ls,
+                    "Q_norm_Ls": q_norm_ls,
+                    "u_Q_pct": rel_unc_pct,
+                    "Q_m3s": q_m3s,
+                    "u_ms": u_ms,
+                    "Re": re_num,
+                }
+            )
         self.calib_res_df = pd.DataFrame(c_rows)
 
         if self.calib_res_df.empty:
@@ -260,23 +313,33 @@ class Lab6FluidPumps:
             dp_pa_arr = self.calib_res_df["dP_34_Pa"].to_numpy(dtype=float)
             i_arr = self.calib_res_df["I_mA"].to_numpy(dtype=float)
 
-        ss_tot_q = float(np.sum((q_ls_arr - np.mean(q_ls_arr)) ** 2)) if len(q_ls_arr) > 0 else 0.0
+        ss_tot_q = (
+            float(np.sum((q_ls_arr - np.mean(q_ls_arr)) ** 2))
+            if len(q_ls_arr) > 0
+            else 0.0
+        )
 
         # 5.1.1 Ροόμετρο πλωτήρα: Q [L/s] = a_rot * E + b_rot
         if len(e_arr) >= 2 and np.ptp(e_arr) > 1e-12:
             a_rot, b_rot = np.polyfit(e_arr, q_ls_arr, 1)
             q_rot_pred = a_rot * e_arr + b_rot
-            r2_rot = 1.0 - float(np.sum((q_ls_arr - q_rot_pred) ** 2)) / max(ss_tot_q, 1e-12)
+            r2_rot = 1.0 - float(np.sum((q_ls_arr - q_rot_pred) ** 2)) / max(
+                ss_tot_q, 1e-12
+            )
         else:
             a_rot, b_rot, r2_rot = 0.0, 0.0, 0.0
 
         # 5.1.2α Orifice νόμος ισχύος: Q [m³/s] = a_or * (ΔP [Pa])^n_or
         valid_or = (dp_pa_arr > 0) & (q_m3s_arr > 0)
         if np.sum(valid_or) >= 2 and np.ptp(dp_pa_arr[valid_or]) > 1e-12:
-            n_or, log_a_or = np.polyfit(np.log(dp_pa_arr[valid_or]), np.log(q_m3s_arr[valid_or]), 1)
+            n_or, log_a_or = np.polyfit(
+                np.log(dp_pa_arr[valid_or]), np.log(q_m3s_arr[valid_or]), 1
+            )
             a_or = float(math.exp(log_a_or))
             q_or_pred_ls = (a_or * (dp_pa_arr**n_or)) * 1e3
-            r2_or = 1.0 - float(np.sum((q_ls_arr - q_or_pred_ls) ** 2)) / max(ss_tot_q, 1e-12)
+            r2_or = 1.0 - float(np.sum((q_ls_arr - q_or_pred_ls) ** 2)) / max(
+                ss_tot_q, 1e-12
+            )
         else:
             a_or, n_or, r2_or = 0.0, 0.5, 0.0
 
@@ -294,7 +357,9 @@ class Lab6FluidPumps:
         if len(i_arr) >= 2 and np.ptp(i_arr) > 1e-12:
             a_i, b_i = np.polyfit(i_arr, q_ls_arr, 1)
             q_i_pred = a_i * i_arr + b_i
-            r2_i = 1.0 - float(np.sum((q_ls_arr - q_i_pred) ** 2)) / max(ss_tot_q, 1e-12)
+            r2_i = 1.0 - float(np.sum((q_ls_arr - q_i_pred) ** 2)) / max(
+                ss_tot_q, 1e-12
+            )
         else:
             a_i, b_i, r2_i = 0.0, 0.0, 0.0
         i_zero_est = -b_i / a_i if abs(a_i) > 1e-9 else 4.0
@@ -321,13 +386,19 @@ class Lab6FluidPumps:
         dp_ref_mmws = (
             self.orifice_ref_dp_mmws
             if self.orifice_ref_dp_mmws is not None
-            else (float(self.losses_df.iloc[0]["dP_34_mmWS"]) if not self.losses_df.empty else 0.0)
+            else (
+                float(self.losses_df.iloc[0]["dP_34_mmWS"])
+                if not self.losses_df.empty
+                else 0.0
+            )
         )
         dp_ref_pa = dp_ref_mmws * self.mmws_to_pa
 
         q_from_rot_ls = a_rot * self.rotameter_ref_reading + b_rot
         q_from_i_ls = a_i * self.orifice_ref_ma + b_i
-        q_from_dp_ls = (a_or * (dp_ref_pa**n_or)) * 1e3 if dp_ref_pa > 0 else q_from_rot_ls
+        q_from_dp_ls = (
+            (a_or * (dp_ref_pa**n_or)) * 1e3 if dp_ref_pa > 0 else q_from_rot_ls
+        )
 
         q_rep_ls = (q_from_rot_ls + q_from_i_ls + q_from_dp_ls) / 3.0
         q_rep_m3s = q_rep_ls * 1e-3
@@ -362,31 +433,41 @@ class Lab6FluidPumps:
             k_elbow_2 = dp78_pa / max(q_dyn_pa, 1e-9)
             f_darcy = (dp89_pa * self.pipe_d_m) / max(self.pipe_l_89_m * q_dyn_pa, 1e-9)
 
-            loss_rows.append({
-                "Α/Α": idx + 1,
-                "valve_opening_pct": opening,
-                "dP_12_mmWS": float(r["dP_12_mmWS"]),
-                "dP_34_mmWS": float(r["dP_34_mmWS"]),
-                "dP_56_mmWS": float(r["dP_56_mmWS"]),
-                "dP_78_mmWS": float(r["dP_78_mmWS"]),
-                "dP_89_mmWS": float(r["dP_89_mmWS"]),
-                "K_B": k_valve_b,
-                "K_orifice": k_orifice,
-                "K_elbow_56": k_elbow_1,
-                "K_elbow_78": k_elbow_2,
-                "f_D": f_darcy,
-            })
+            loss_rows.append(
+                {
+                    "Α/Α": idx + 1,
+                    "valve_opening_pct": opening,
+                    "dP_12_mmWS": float(r["dP_12_mmWS"]),
+                    "dP_34_mmWS": float(r["dP_34_mmWS"]),
+                    "dP_56_mmWS": float(r["dP_56_mmWS"]),
+                    "dP_78_mmWS": float(r["dP_78_mmWS"]),
+                    "dP_89_mmWS": float(r["dP_89_mmWS"]),
+                    "K_B": k_valve_b,
+                    "K_orifice": k_orifice,
+                    "K_elbow_56": k_elbow_1,
+                    "K_elbow_78": k_elbow_2,
+                    "f_D": f_darcy,
+                }
+            )
         self.losses_res_df = pd.DataFrame(loss_rows)
 
         rel_eps = self.pipe_roughness_m / self.pipe_d_m
         f_moody = _colebrook_white(re_rep, rel_eps)
-        f_blasius = 0.3164 * (re_rep**-0.25) if re_rep > 2300 else 64.0 / max(re_rep, 1.0)
-        f_exp_100 = float(self.losses_res_df.iloc[0]["f_D"]) if not self.losses_res_df.empty else 0.0
+        f_blasius = (
+            0.3164 * (re_rep**-0.25) if re_rep > 2300 else 64.0 / max(re_rep, 1.0)
+        )
+        f_exp_100 = (
+            float(self.losses_res_df.iloc[0]["f_D"])
+            if not self.losses_res_df.empty
+            else 0.0
+        )
         err_fd = abs(f_exp_100 - f_moody) / f_moody * 100.0 if f_moody > 0 else 0.0
 
         self.darcy_summary = {
             "Re": float(re_rep),
-            "regime": "Τυρβώδης (Re > 4000)" if re_rep > 4000 else ("Μεταβατική" if re_rep >= 2300 else "Στρωτή"),
+            "regime": "Τυρβώδης (Re > 4000)"
+            if re_rep > 4000
+            else ("Μεταβατική" if re_rep >= 2300 else "Στρωτή"),
             "rel_roughness": float(rel_eps),
             "f_D_exp": float(f_exp_100),
             "f_D_moody": float(f_moody),
@@ -447,25 +528,35 @@ class Lab6FluidPumps:
             # Bernoulli από δεξαμενή (z_tank = -0.5 m, P=0) έως είσοδο αντλίας (z=0, P=Ps)
             h_fs = self.z_tank_m - (ps_pa / (rho_w * g)) - ((u_pump**2) / (2.0 * g))
             # Bernoulli από έξοδο αντλίας (z=0, P=Pd) έως επιστροφή δεξαμενής (z_tank, P=0)
-            h_fd = (pd_pa / (rho_w * g)) + ((u_spiral**2) / (2.0 * g)) - self.z_tank_m if q_m3s > 0 else 0.0
-            npsh_a = (ps_abs_pa / (rho_w * g)) + ((u_pump**2) / (2.0 * g)) - (self.pv_water_pa / (rho_w * g))
+            h_fd = (
+                (pd_pa / (rho_w * g)) + ((u_spiral**2) / (2.0 * g)) - self.z_tank_m
+                if q_m3s > 0
+                else 0.0
+            )
+            npsh_a = (
+                (ps_abs_pa / (rho_w * g))
+                + ((u_pump**2) / (2.0 * g))
+                - (self.pv_water_pa / (rho_w * g))
+            )
 
-            p1_rows.append({
-                "Α/Α": idx + 1,
-                "line": line_str,
-                "Q1_ind": q1_ind,
-                "Q_Lmin": q_lmin,
-                "Q_m3h": q_m3h,
-                "Q_m3s": q_m3s,
-                "P_s_bar": ps_bar,
-                "P_d_bar": pd_bar,
-                "u_spiral_ms": u_spiral,
-                "h_fs_m": h_fs,
-                "h_fd_m": h_fd,
-                "NPSH_A_m": npsh_a,
-                "H_P_m": h_pump,
-                "W_h_W": w_hyd_w,
-            })
+            p1_rows.append(
+                {
+                    "Α/Α": idx + 1,
+                    "line": line_str,
+                    "Q1_ind": q1_ind,
+                    "Q_Lmin": q_lmin,
+                    "Q_m3h": q_m3h,
+                    "Q_m3s": q_m3s,
+                    "P_s_bar": ps_bar,
+                    "P_d_bar": pd_bar,
+                    "u_spiral_ms": u_spiral,
+                    "h_fs_m": h_fs,
+                    "h_fd_m": h_fd,
+                    "NPSH_A_m": npsh_a,
+                    "H_P_m": h_pump,
+                    "W_h_W": w_hyd_w,
+                }
+            )
         self.pump1_res_df = pd.DataFrame(p1_rows)
 
         # Έναρξη σπηλαίωσης
@@ -490,8 +581,12 @@ class Lab6FluidPumps:
             q_tot_m3s = q_tot_lmin / 60000.0
 
             p_in_bar = float(r["P_in_bar"])
-            p_in1_bar = float(r["P_in1_bar"]) if pd.notna(r.get("P_in1_bar")) else p_in_bar
-            p_in2_bar = float(r["P_in2_bar"]) if pd.notna(r.get("P_in2_bar")) else p_in1_bar
+            p_in1_bar = (
+                float(r["P_in1_bar"]) if pd.notna(r.get("P_in1_bar")) else p_in_bar
+            )
+            p_in2_bar = (
+                float(r["P_in2_bar"]) if pd.notna(r.get("P_in2_bar")) else p_in1_bar
+            )
             p_out1_bar = float(r["P_out1_bar"])
             p_out2_bar = float(r["P_out2_bar"])
             p_out_bar = float(r["P_out_bar"])
@@ -501,19 +596,21 @@ class Lab6FluidPumps:
             h_tot = ((p_out_bar - p_in_bar) * 1e5 / (rho_w * g)) + self.dz_pump_m
             w_hyd_w = rho_w * g * q_tot_m3s * h_tot
 
-            par_rows.append({
-                "Α/Α": idx + 1,
-                "line": str(r["line"]),
-                "Q1_Lmin": q1_lmin,
-                "Q2_Lmin": q2_lmin,
-                "Q_tot_Lmin": q_tot_lmin,
-                "Q_tot_m3h": q_tot_lmin * 0.06,
-                "Q_tot_m3s": q_tot_m3s,
-                "H_P1_m": h_1,
-                "H_P2_m": h_2,
-                "H_P_m": h_tot,
-                "W_h_W": w_hyd_w,
-            })
+            par_rows.append(
+                {
+                    "Α/Α": idx + 1,
+                    "line": str(r["line"]),
+                    "Q1_Lmin": q1_lmin,
+                    "Q2_Lmin": q2_lmin,
+                    "Q_tot_Lmin": q_tot_lmin,
+                    "Q_tot_m3h": q_tot_lmin * 0.06,
+                    "Q_tot_m3s": q_tot_m3s,
+                    "H_P1_m": h_1,
+                    "H_P2_m": h_2,
+                    "H_P_m": h_tot,
+                    "W_h_W": w_hyd_w,
+                }
+            )
         self.parallel_res_df = pd.DataFrame(par_rows)
 
         # Β.3 Σύνδεση σε σειρά
@@ -529,41 +626,54 @@ class Lab6FluidPumps:
             p_in2_bar = float(r["P_in2_bar"])
             p_out2_bar = float(r["P_out2_bar"])
             p_out_raw = float(r["P_out_bar"])
-            p_out_bar = p_out2_bar if (p_out2_bar > 1.0 and p_out_raw <= 0.0) else p_out_raw
+            p_out_bar = (
+                p_out2_bar if (p_out2_bar > 1.0 and p_out_raw <= 0.0) else p_out_raw
+            )
 
             h_1 = ((p_out1_bar - p_in1_bar) * 1e5 / (rho_w * g)) + self.dz_pump_m
             h_2 = ((p_out2_bar - p_in2_bar) * 1e5 / (rho_w * g)) + self.dz_pump_m
             h_tot = ((p_out_bar - p_in_bar) * 1e5 / (rho_w * g)) + self.dz_pump_m
             w_hyd_w = rho_w * g * q_m3s * h_tot
 
-            ser_rows.append({
-                "Α/Α": idx + 1,
-                "line": str(r["line"]),
-                "Q2_ind": q2_ind,
-                "Q_Lmin": q_lmin,
-                "Q_m3h": q_lmin * 0.06,
-                "Q_m3s": q_m3s,
-                "H_P1_m": h_1,
-                "H_P2_m": h_2,
-                "H_sum_m": h_1 + h_2,
-                "H_P_m": h_tot,
-                "W_h_W": w_hyd_w,
-            })
+            ser_rows.append(
+                {
+                    "Α/Α": idx + 1,
+                    "line": str(r["line"]),
+                    "Q2_ind": q2_ind,
+                    "Q_Lmin": q_lmin,
+                    "Q_m3h": q_lmin * 0.06,
+                    "Q_m3s": q_m3s,
+                    "H_P1_m": h_1,
+                    "H_P2_m": h_2,
+                    "H_sum_m": h_1 + h_2,
+                    "H_P_m": h_tot,
+                    "W_h_W": w_hyd_w,
+                }
+            )
         self.series_res_df = pd.DataFrame(ser_rows)
 
         # Προσαρμογές μοντέλων H_P(Q) = H_0 - K_p * Q^2
         h0_1, kp_1 = (
-            _fit_centrifugal_hq(self.pump1_res_df["Q_m3s"].to_numpy(), self.pump1_res_df["H_P_m"].to_numpy())
+            _fit_centrifugal_hq(
+                self.pump1_res_df["Q_m3s"].to_numpy(),
+                self.pump1_res_df["H_P_m"].to_numpy(),
+            )
             if not self.pump1_res_df.empty
             else (0.0, 0.0)
         )
         h0_p, kp_p = (
-            _fit_centrifugal_hq(self.parallel_res_df["Q_tot_m3s"].to_numpy(), self.parallel_res_df["H_P_m"].to_numpy())
+            _fit_centrifugal_hq(
+                self.parallel_res_df["Q_tot_m3s"].to_numpy(),
+                self.parallel_res_df["H_P_m"].to_numpy(),
+            )
             if not self.parallel_res_df.empty
             else (0.0, 0.0)
         )
         h0_s, kp_s = (
-            _fit_centrifugal_hq(self.series_res_df["Q_m3s"].to_numpy(), self.series_res_df["H_P_m"].to_numpy())
+            _fit_centrifugal_hq(
+                self.series_res_df["Q_m3s"].to_numpy(),
+                self.series_res_df["H_P_m"].to_numpy(),
+            )
             if not self.series_res_df.empty
             else (0.0, 0.0)
         )
@@ -589,19 +699,29 @@ class Lab6FluidPumps:
             v2 = float(r["V2_lit"]) if pd.notna(r.get("V2_lit")) else np.nan
             t2 = float(r["t2_sec"]) if pd.notna(r.get("t2_sec")) else np.nan
 
-            q1_lmin = (v1 / t1) * 60.0 if (math.isfinite(v1) and math.isfinite(t1) and t1 > 0) else np.nan
-            q2_lmin = (v2 / t2) * 60.0 if (math.isfinite(v2) and math.isfinite(t2) and t2 > 0) else np.nan
+            q1_lmin = (
+                (v1 / t1) * 60.0
+                if (math.isfinite(v1) and math.isfinite(t1) and t1 > 0)
+                else np.nan
+            )
+            q2_lmin = (
+                (v2 / t2) * 60.0
+                if (math.isfinite(v2) and math.isfinite(t2) and t2 > 0)
+                else np.nan
+            )
 
-            dia_rows.append({
-                "Α/Α": idx + 1,
-                "P_air_bar": p_air,
-                "V1_lit": v1,
-                "t1_sec": t1,
-                "Q1_Lmin": q1_lmin,
-                "V2_lit": v2,
-                "t2_sec": t2,
-                "Q2_Lmin": q2_lmin,
-            })
+            dia_rows.append(
+                {
+                    "Α/Α": idx + 1,
+                    "P_air_bar": p_air,
+                    "V1_lit": v1,
+                    "t1_sec": t1,
+                    "Q1_Lmin": q1_lmin,
+                    "V2_lit": v2,
+                    "t2_sec": t2,
+                    "Q2_Lmin": q2_lmin,
+                }
+            )
         self.diaphragm_res_df = pd.DataFrame(dia_rows)
 
         # Γ.2 Γραναζωτή αντλία (λάδι SAE 90)
@@ -611,9 +731,13 @@ class Lab6FluidPumps:
         elif not self.gear_df.empty:
             low_res = self.gear_df[self.gear_df["outlet_line"] == 2]
             ref_df = low_res if not low_res.empty else self.gear_df
-            q_ref_lmin = (ref_df["Q_ind"].to_numpy(dtype=float) / 100.0) * self.gear_q_max_lmin
+            q_ref_lmin = (
+                ref_df["Q_ind"].to_numpy(dtype=float) / 100.0
+            ) * self.gear_q_max_lmin
             n_ref_rpm = ref_df["N_rpm"].to_numpy(dtype=float)
-            slope_l_rev = float(np.sum(n_ref_rpm * q_ref_lmin) / max(np.sum(n_ref_rpm**2), 1e-9))
+            slope_l_rev = float(
+                np.sum(n_ref_rpm * q_ref_lmin) / max(np.sum(n_ref_rpm**2), 1e-9)
+            )
             self.gear_vd_cm3_rev = (slope_l_rev / 0.95) * 1000.0
             self.gear_vd_estimated = True
         else:
@@ -639,20 +763,22 @@ class Lab6FluidPumps:
             dp_bar = p_out_bar - p_in_bar
             w_hyd_w = (dp_bar * 1e5) * q_m3s
 
-            gear_rows.append({
-                "Α/Α": idx + 1,
-                "outlet_line": outlet,
-                "Q_ind": q_ind,
-                "P_in_bar": p_in_bar,
-                "P_out_bar": p_out_bar,
-                "dP_bar": dp_bar,
-                "N_rpm": n_rpm,
-                "Q_Lmin": q_lmin,
-                "Q_th_Lmin": q_th_lmin,
-                "Q_slip_Lmin": q_slip_lmin,
-                "eta_v": eta_v,
-                "W_h_W": w_hyd_w,
-            })
+            gear_rows.append(
+                {
+                    "Α/Α": idx + 1,
+                    "outlet_line": outlet,
+                    "Q_ind": q_ind,
+                    "P_in_bar": p_in_bar,
+                    "P_out_bar": p_out_bar,
+                    "dP_bar": dp_bar,
+                    "N_rpm": n_rpm,
+                    "Q_Lmin": q_lmin,
+                    "Q_th_Lmin": q_th_lmin,
+                    "Q_slip_Lmin": q_slip_lmin,
+                    "eta_v": eta_v,
+                    "W_h_W": w_hyd_w,
+                }
+            )
         self.gear_res_df = pd.DataFrame(gear_rows)
 
     # =========================================================================
@@ -684,7 +810,7 @@ class Lab6FluidPumps:
             f"• Πραγματική παροχή: Q = ({r['Q_ind']:.1f} / 100) × {self.gear_q_max_lmin:.1f} = {r['Q_Lmin']:.2f} L/min\n"
             f"• Θεωρητική παροχή & slip: Q_th = V_d · N = ({self.gear_vd_cm3_rev:.2f}×10⁻³ L/rev) × {r['N_rpm']:.1f} rpm = {r['Q_th_Lmin']:.2f} L/min,  "
             f"Q_slip = {r['Q_th_Lmin']:.2f} - {r['Q_Lmin']:.2f} = {r['Q_slip_Lmin']:.2f} L/min\n"
-            f"• Ογκομετρικός βαθμός απόδοσης: η_v = Q / Q_th = {r['Q_Lmin']:.2f} / {r['Q_th_Lmin']:.2f} = {r['eta_v']*100:.1f} % (ΔP = {r['dP_bar']:.2f} bar)\n"
+            f"• Ογκομετρικός βαθμός απόδοσης: η_v = Q / Q_th = {r['Q_Lmin']:.2f} / {r['Q_th_Lmin']:.2f} = {r['eta_v'] * 100:.1f} % (ΔP = {r['dP_bar']:.2f} bar)\n"
         )
 
     # =========================================================================
@@ -695,7 +821,9 @@ class Lab6FluidPumps:
         df = self.calib_res_df
         f = self.calib_fits
         if not df.empty:
-            ax.plot(df["E_rot"], df["Q_Ls"], "o", markersize=7, label="Πειραματικά σημεία")
+            ax.plot(
+                df["E_rot"], df["Q_Ls"], "o", markersize=7, label="Πειραματικά σημεία"
+            )
             e_line = np.linspace(df["E_rot"].min(), df["E_rot"].max(), 50)
             ax.plot(
                 e_line,
@@ -717,8 +845,17 @@ class Lab6FluidPumps:
         df = self.calib_res_df
         f = self.calib_fits
         if not df.empty:
-            ax.plot(df["dP_34_Pa"], df["Q_Ls"], "s", markersize=7, color="darkorange", label="Πειραματικά σημεία")
-            dp_grid = np.linspace(max(df["dP_34_Pa"].min(), 0.1), df["dP_34_Pa"].max(), 80)
+            ax.plot(
+                df["dP_34_Pa"],
+                df["Q_Ls"],
+                "s",
+                markersize=7,
+                color="darkorange",
+                label="Πειραματικά σημεία",
+            )
+            dp_grid = np.linspace(
+                max(df["dP_34_Pa"].min(), 0.1), df["dP_34_Pa"].max(), 80
+            )
             q_fit_ls = (f["a_or"] * (dp_grid ** f["n_or"])) * 1e3
             ax.plot(
                 dp_grid,
@@ -726,7 +863,7 @@ class Lab6FluidPumps:
                 "-",
                 linewidth=2,
                 color="firebrick",
-                label=f"Q = {f['a_or']*1e3:.4f}·ΔP^{f['n_or']:.4f} L/s (R²={f['r2_or']:.4f})",
+                label=f"Q = {f['a_or'] * 1e3:.4f}·ΔP^{f['n_or']:.4f} L/s (R²={f['r2_or']:.4f})",
             )
         ax.set_xlabel("Διαφορά Πίεσης Διαφράγματος ΔP₃₋₄ [Pa]")
         ax.set_ylabel("Ογκομετρική Παροχή Q [L/s]")
@@ -742,7 +879,14 @@ class Lab6FluidPumps:
         f = self.calib_fits
         if not df.empty:
             q2_vals = df["Q_Ls"] ** 2
-            ax.plot(df["dP_34_Pa"], q2_vals, "d", markersize=7, color="teal", label="Πειραματικά σημεία (Q²)")
+            ax.plot(
+                df["dP_34_Pa"],
+                q2_vals,
+                "d",
+                markersize=7,
+                color="teal",
+                label="Πειραματικά σημεία (Q²)",
+            )
             dp_grid = np.linspace(df["dP_34_Pa"].min(), df["dP_34_Pa"].max(), 50)
             ax.plot(
                 dp_grid,
@@ -765,7 +909,14 @@ class Lab6FluidPumps:
         df = self.calib_res_df
         f = self.calib_fits
         if not df.empty:
-            ax.plot(df["I_mA"], df["Q_Ls"], "^", markersize=7, color="seagreen", label="Πειραματικά σημεία")
+            ax.plot(
+                df["I_mA"],
+                df["Q_Ls"],
+                "^",
+                markersize=7,
+                color="seagreen",
+                label="Πειραματικά σημεία",
+            )
             i_grid = np.linspace(df["I_mA"].min(), df["I_mA"].max(), 50)
             ax.plot(
                 i_grid,
@@ -787,7 +938,14 @@ class Lab6FluidPumps:
         fig, ax = plt.subplots(figsize=(7.0, 4.3), dpi=150)
         df = self.losses_res_df.sort_values("valve_opening_pct")
         if not df.empty:
-            ax.plot(df["valve_opening_pct"], df["K_B"], "D-", linewidth=2, markersize=7, color="purple")
+            ax.plot(
+                df["valve_opening_pct"],
+                df["K_B"],
+                "D-",
+                linewidth=2,
+                markersize=7,
+                color="purple",
+            )
         ax.set_xlabel("Άνοιγμα Βάνας Β [%]")
         ax.set_ylabel("Συντελεστής Τοπικής Απώλειας K_B [-]")
         ax.set_title("5.2.1 Μεταβολή Συντελεστή Απωλειών K_B με το Άνοιγμα της Βάνας")
@@ -800,17 +958,52 @@ class Lab6FluidPumps:
         pf = self.pump_fits
         if not self.pump1_res_df.empty:
             df1 = self.pump1_res_df.sort_values("Q_Lmin")
-            ax.plot(df1["Q_Lmin"], df1["H_P_m"], "o", markersize=7, color="tab:blue", label="Αντλία 1 (Πειραματικά)")
+            ax.plot(
+                df1["Q_Lmin"],
+                df1["H_P_m"],
+                "o",
+                markersize=7,
+                color="tab:blue",
+                label="Αντλία 1 (Πειραματικά)",
+            )
             q_grid = np.linspace(0.0, max(df1["Q_Lmin"].max() * 1.05, 1.0), 60)
             q_grid_m3s = q_grid / 60000.0
             h_fit_1 = pf["single_H0"] - pf["single_Kp"] * (q_grid_m3s**2)
-            ax.plot(q_grid, h_fit_1, "-", linewidth=2, color="tab:blue", label="Προσαρμογή Αντλίας 1 (H₀ - K·Q²)")
-            ax.plot(q_grid, 2.0 * h_fit_1, ":", linewidth=1.4, color="tab:green", label="Θεωρ. Σε Σειρά (2·H₁)")
-            ax.plot(2.0 * q_grid, h_fit_1, ":", linewidth=1.4, color="darkorange", label="Θεωρ. Παράλληλα (2·Q₁)")
+            ax.plot(
+                q_grid,
+                h_fit_1,
+                "-",
+                linewidth=2,
+                color="tab:blue",
+                label="Προσαρμογή Αντλίας 1 (H₀ - K·Q²)",
+            )
+            ax.plot(
+                q_grid,
+                2.0 * h_fit_1,
+                ":",
+                linewidth=1.4,
+                color="tab:green",
+                label="Θεωρ. Σε Σειρά (2·H₁)",
+            )
+            ax.plot(
+                2.0 * q_grid,
+                h_fit_1,
+                ":",
+                linewidth=1.4,
+                color="darkorange",
+                label="Θεωρ. Παράλληλα (2·Q₁)",
+            )
 
         if not self.parallel_res_df.empty:
             dfp = self.parallel_res_df.sort_values("Q_tot_Lmin")
-            ax.plot(dfp["Q_tot_Lmin"], dfp["H_P_m"], "s", markersize=7, color="darkorange", label="Παράλληλα (Πειραματικά)")
+            ax.plot(
+                dfp["Q_tot_Lmin"],
+                dfp["H_P_m"],
+                "s",
+                markersize=7,
+                color="darkorange",
+                label="Παράλληλα (Πειραματικά)",
+            )
             qp_grid = np.linspace(0.0, max(dfp["Q_tot_Lmin"].max() * 1.05, 1.0), 50)
             ax.plot(
                 qp_grid,
@@ -823,7 +1016,14 @@ class Lab6FluidPumps:
 
         if not self.series_res_df.empty:
             dfs = self.series_res_df.sort_values("Q_Lmin")
-            ax.plot(dfs["Q_Lmin"], dfs["H_P_m"], "^", markersize=7, color="seagreen", label="Σε Σειρά (Πειραματικά)")
+            ax.plot(
+                dfs["Q_Lmin"],
+                dfs["H_P_m"],
+                "^",
+                markersize=7,
+                color="seagreen",
+                label="Σε Σειρά (Πειραματικά)",
+            )
             qs_grid = np.linspace(0.0, max(dfs["Q_Lmin"].max() * 1.05, 1.0), 50)
             ax.plot(
                 qs_grid,
@@ -849,7 +1049,9 @@ class Lab6FluidPumps:
             ax.plot(df1["Q_Lmin"], df1["W_h_W"], "o-", linewidth=2, label="Αντλία 1")
         if not self.parallel_res_df.empty:
             dfp = self.parallel_res_df.sort_values("Q_tot_Lmin")
-            ax.plot(dfp["Q_tot_Lmin"], dfp["W_h_W"], "s-", linewidth=2, label="Παράλληλα")
+            ax.plot(
+                dfp["Q_tot_Lmin"], dfp["W_h_W"], "s-", linewidth=2, label="Παράλληλα"
+            )
         if not self.series_res_df.empty:
             dfs = self.series_res_df.sort_values("Q_Lmin")
             ax.plot(dfs["Q_Lmin"], dfs["W_h_W"], "^-", linewidth=2, label="Σε Σειρά")
@@ -867,10 +1069,24 @@ class Lab6FluidPumps:
         if not df.empty:
             valid1 = df.dropna(subset=["Q1_Lmin"])
             if not valid1.empty:
-                ax.plot(valid1["P_air_bar"], valid1["Q1_Lmin"], "o-", linewidth=2, markersize=7, label="Αγωγός 1 (Q₁)")
+                ax.plot(
+                    valid1["P_air_bar"],
+                    valid1["Q1_Lmin"],
+                    "o-",
+                    linewidth=2,
+                    markersize=7,
+                    label="Αγωγός 1 (Q₁)",
+                )
             valid2 = df.dropna(subset=["Q2_Lmin"])
             if not valid2.empty:
-                ax.plot(valid2["P_air_bar"], valid2["Q2_Lmin"], "s-", linewidth=2, markersize=7, label="Αγωγός 2 (Q₂)")
+                ax.plot(
+                    valid2["P_air_bar"],
+                    valid2["Q2_Lmin"],
+                    "s-",
+                    linewidth=2,
+                    markersize=7,
+                    label="Αγωγός 2 (Q₂)",
+                )
         ax.set_xlabel("Πίεση Αέρα Οδήγησης P_air [bar]")
         ax.set_ylabel("Παροχή Νερού Q [L/min]")
         ax.set_title("5.4 Αντλία Διαφράγματος: Παροχή Q συναρτήσει P_air")
@@ -882,10 +1098,20 @@ class Lab6FluidPumps:
     def plot_station_c_gear_p_vs_q(self):
         fig, ax = plt.subplots(figsize=(7.0, 4.3), dpi=150)
         df = self.gear_res_df
-        for line_id, marker, label in [(1, "o-", "Αγωγός 1 (Υψηλότερη αντίσταση)"), (2, "s-", "Αγωγός 2 (Χαμηλότερη αντίσταση)")]:
+        for line_id, marker, label in [
+            (1, "o-", "Αγωγός 1 (Υψηλότερη αντίσταση)"),
+            (2, "s-", "Αγωγός 2 (Χαμηλότερη αντίσταση)"),
+        ]:
             sub = df[df["outlet_line"] == line_id].sort_values("Q_Lmin")
             if not sub.empty:
-                ax.plot(sub["Q_Lmin"], sub["P_out_bar"], marker, linewidth=2, markersize=7, label=label)
+                ax.plot(
+                    sub["Q_Lmin"],
+                    sub["P_out_bar"],
+                    marker,
+                    linewidth=2,
+                    markersize=7,
+                    label=label,
+                )
         ax.set_xlabel("Παροχή Λαδιού Q [L/min]")
         ax.set_ylabel("Πίεση Εξόδου P_out [bar]")
         ax.set_title("5.5.1 Γραναζωτή Αντλία: Πίεση Εξόδου P_out συναρτήσει Παροχής")
@@ -897,10 +1123,20 @@ class Lab6FluidPumps:
     def plot_station_c_gear_q_vs_n(self):
         fig, ax = plt.subplots(figsize=(7.0, 4.3), dpi=150)
         df = self.gear_res_df
-        for line_id, marker, label in [(1, "o-", "Αγωγός 1 (Πειραματική Q)"), (2, "s-", "Αγωγός 2 (Πειραματική Q)")]:
+        for line_id, marker, label in [
+            (1, "o-", "Αγωγός 1 (Πειραματική Q)"),
+            (2, "s-", "Αγωγός 2 (Πειραματική Q)"),
+        ]:
             sub = df[df["outlet_line"] == line_id].sort_values("N_rpm")
             if not sub.empty:
-                ax.plot(sub["N_rpm"], sub["Q_Lmin"], marker, linewidth=2, markersize=7, label=label)
+                ax.plot(
+                    sub["N_rpm"],
+                    sub["Q_Lmin"],
+                    marker,
+                    linewidth=2,
+                    markersize=7,
+                    label=label,
+                )
         if not df.empty:
             n_grid = np.linspace(df["N_rpm"].min() * 0.95, df["N_rpm"].max() * 1.05, 50)
             q_th_grid = (self.gear_vd_cm3_rev * 1e-3) * n_grid
@@ -921,12 +1157,14 @@ class Lab6FluidPumps:
         return fig
 
     # =========================================================================
-    # Σύνοψη για Gemini AI Reviewer
+
     # =========================================================================
     def get_summary_for_ai(self) -> dict:
         return {
             "lab": "Άσκηση 6: Μετρήσεις Μηχανικής Ρευστών και Αντλίες",
-            "station_a_calibration": {k: round(v, 4) for k, v in self.calib_fits.items()},
+            "station_a_calibration": {
+                k: round(v, 4) for k, v in self.calib_fits.items()
+            },
             "station_a_darcy": {
                 "Re": round(self.darcy_summary["Re"], 1),
                 "f_D_exp": round(self.darcy_summary["f_D_exp"], 5),
@@ -934,13 +1172,19 @@ class Lab6FluidPumps:
                 "err_pct": round(self.darcy_summary["err_pct"], 2),
                 "k_elbow_lit": self.k_elbow_lit,
             },
-            "station_a_valve_b": self.losses_res_df[["valve_opening_pct", "K_B", "K_orifice", "K_elbow_56", "K_elbow_78"]]
+            "station_a_valve_b": self.losses_res_df[
+                ["valve_opening_pct", "K_B", "K_orifice", "K_elbow_56", "K_elbow_78"]
+            ]
             .round(3)
             .to_dict(orient="records")
             if not self.losses_res_df.empty
             else [],
-            "station_b_cavitation": {k: round(v, 3) for k, v in self.cavitation_res.items()},
-            "station_b_pump1": self.pump1_res_df[["Q_Lmin", "H_P_m", "h_fs_m", "h_fd_m", "NPSH_A_m", "W_h_W"]]
+            "station_b_cavitation": {
+                k: round(v, 3) for k, v in self.cavitation_res.items()
+            },
+            "station_b_pump1": self.pump1_res_df[
+                ["Q_Lmin", "H_P_m", "h_fs_m", "h_fd_m", "NPSH_A_m", "W_h_W"]
+            ]
             .round(3)
             .to_dict(orient="records")
             if not self.pump1_res_df.empty
@@ -955,12 +1199,16 @@ class Lab6FluidPumps:
             .to_dict(orient="records")
             if not self.series_res_df.empty
             else [],
-            "station_c_diaphragm": self.diaphragm_res_df[["P_air_bar", "Q1_Lmin", "Q2_Lmin"]]
+            "station_c_diaphragm": self.diaphragm_res_df[
+                ["P_air_bar", "Q1_Lmin", "Q2_Lmin"]
+            ]
             .round(3)
             .to_dict(orient="records")
             if not self.diaphragm_res_df.empty
             else [],
-            "station_c_gear": self.gear_res_df[["outlet_line", "N_rpm", "P_out_bar", "Q_Lmin", "Q_th_Lmin", "eta_v"]]
+            "station_c_gear": self.gear_res_df[
+                ["outlet_line", "N_rpm", "P_out_bar", "Q_Lmin", "Q_th_Lmin", "eta_v"]
+            ]
             .round(3)
             .to_dict(orient="records")
             if not self.gear_res_df.empty
@@ -979,12 +1227,17 @@ class Lab6FluidPumps:
         doc.add_picture(buf, width=Inches(6.0))
 
     def generate_docx(self) -> io.BytesIO:
-        doc = create_lab_document("Εργαστηριακή Άσκηση 6: Μετρήσεις Μηχανικής Ρευστών και Αντλίες")
+        doc = create_lab_document(
+            "Εργαστηριακή Άσκηση 6: Μετρήσεις Μηχανικής Ρευστών και Αντλίες"
+        )
 
         # Ενότητα 5.1
-        add_formatted_heading(doc, "5.1 Καμπύλες Βαθμονόμησης Ροομέτρων (Σταθμός Α1)", level=1)
+        add_formatted_heading(
+            doc, "5.1 Καμπύλες Βαθμονόμησης Ροομέτρων (Σταθμός Α1)", level=1
+        )
         f = self.calib_fits
-        add_formatted_paragraph(doc, 
+        add_formatted_paragraph(
+            doc,
             f"• Συνθήκες αέρα: T_amb = {self.t_amb_c:.1f} °C, P_atm = {self.p_atm_pa:.0f} Pa → "
             f"ρ_air = {self.air_props['rho']:.3f} kg/m³, μ_air = {self.air_props['mu']:.3e} Pa·s, "
             f"συντελεστής αναγωγής Q_n/Q_a = {self.air_norm_factor:.4f}\n"
@@ -995,19 +1248,23 @@ class Lab6FluidPumps:
             f"• 5.1.2β Έλεγχος γραμμικότητας Q²(ΔP): "
             f"Q² = {f['m_q2']:.4f}·ΔP_Pa {f['c_q2']:+.4f} [(L/s)²] (R² = {f['r2_q2']:.4f})\n"
             f"• 5.1.2γ Μετατροπέας σήματος ρεύματος: "
-            f"Q = {f['a_i']:.5f}·I {f['b_i']:+.5f} [L/s] (R² = {f['r2_i']:.4f}, I_0 = {f['i_zero_est']:.2f} mA)"
+            f"Q = {f['a_i']:.5f}·I {f['b_i']:+.5f} [L/s] (R² = {f['r2_i']:.4f}, I_0 = {f['i_zero_est']:.2f} mA)",
         )
         if not self.calib_res_df.empty:
-            add_formatted_paragraph(doc, self._format_calib_step(self.calib_res_df.iloc[0]))
-            t_cal = pd.DataFrame({
-                "E_rot (-)": self.calib_res_df["E_rot"].round(1),
-                "I (mA)": self.calib_res_df["I_mA"].round(2),
-                "ΔP₃₋₄ (Pa)": self.calib_res_df["dP_34_Pa"].round(1),
-                "Q (L/s)": self.calib_res_df["Q_Ls"].round(3),
-                "Q_n (L/s)": self.calib_res_df["Q_norm_Ls"].round(3),
-                "u_Q/Q (%)": self.calib_res_df["u_Q_pct"].round(2),
-                "Re (-)": self.calib_res_df["Re"].round(0),
-            })
+            add_formatted_paragraph(
+                doc, self._format_calib_step(self.calib_res_df.iloc[0])
+            )
+            t_cal = pd.DataFrame(
+                {
+                    "E_rot (-)": self.calib_res_df["E_rot"].round(1),
+                    "I (mA)": self.calib_res_df["I_mA"].round(2),
+                    "ΔP₃₋₄ (Pa)": self.calib_res_df["dP_34_Pa"].round(1),
+                    "Q (L/s)": self.calib_res_df["Q_Ls"].round(3),
+                    "Q_n (L/s)": self.calib_res_df["Q_norm_Ls"].round(3),
+                    "u_Q/Q (%)": self.calib_res_df["u_Q_pct"].round(2),
+                    "Re (-)": self.calib_res_df["Re"].round(0),
+                }
+            )
             add_styled_table(doc, t_cal)
 
         for fig_fn in (
@@ -1019,126 +1276,169 @@ class Lab6FluidPumps:
             self._embed_figure(doc, fig_fn)
 
         # Ενότητα 5.2
-        add_formatted_heading(doc, "5.2 Τοπικές Απώλειες και Συντελεστής Darcy f_D (Σταθμός Α2)", level=1)
+        add_formatted_heading(
+            doc, "5.2 Τοπικές Απώλειες και Συντελεστής Darcy f_D (Σταθμός Α2)", level=1
+        )
         fc = self.station_a_flow_check
         ds = self.darcy_summary
-        add_formatted_paragraph(doc, 
+        add_formatted_paragraph(
+            doc,
             f"• Τριπλός έλεγχος σταθερότητας παροχής: Q_rot(E={self.rotameter_ref_reading:.1f}) = {fc['Q_from_rot_Ls']:.3f} L/s, "
             f"Q_I(I={self.orifice_ref_ma:.1f} mA) = {fc['Q_from_I_Ls']:.3f} L/s, "
             f"Q_ΔP(ΔP={fc['dP_ref_Pa']:.1f} Pa) = {fc['Q_from_dP_Ls']:.3f} L/s → "
             f"Q_rep = {fc['Q_rep_Ls']:.3f} L/s ({fc['Q_rep_m3s']:.3e} m³/s), u = {fc['u_rep_ms']:.2f} m/s\n"
             f"• 5.2.2 Βιβλιογραφική τιμή γωνιών 90°: K_βιβλ = {ds['k_elbow_lit']:.2f}\n"
-            f"• 5.2.3 Ευθύγραμμο τμήμα 8–9 (L = {self.pipe_l_89_m:.2f} m, D = {self.pipe_d_m*1000:.1f} mm, Re = {ds['Re']:.0f} — {ds['regime']}): "
+            f"• 5.2.3 Ευθύγραμμο τμήμα 8–9 (L = {self.pipe_l_89_m:.2f} m, D = {self.pipe_d_m * 1000:.1f} mm, Re = {ds['Re']:.0f} — {ds['regime']}): "
             f"f_D,exp = {ds['f_D_exp']:.5f}, f_D,Moody (ε/D={ds['rel_roughness']:.2e}) = {ds['f_D_moody']:.5f}, "
-            f"f_D,Blasius = {ds['f_D_blasius']:.5f} (Σφάλμα = {ds['err_pct']:.2f} %)"
+            f"f_D,Blasius = {ds['f_D_blasius']:.5f} (Σφάλμα = {ds['err_pct']:.2f} %)",
         )
         if not self.losses_res_df.empty:
-            t_loss = pd.DataFrame({
-                "Άνοιγμα Βάνας (%)": self.losses_res_df["valve_opening_pct"].round(0),
-                "K_B (-)": self.losses_res_df["K_B"].round(2),
-                "K_orifice (-)": self.losses_res_df["K_orifice"].round(2),
-                "K_γωνία(5-6) (-)": self.losses_res_df["K_elbow_56"].round(3),
-                "K_γωνία(7-8) (-)": self.losses_res_df["K_elbow_78"].round(3),
-                "f_D (-)": self.losses_res_df["f_D"].round(5),
-            })
+            t_loss = pd.DataFrame(
+                {
+                    "Άνοιγμα Βάνας (%)": self.losses_res_df["valve_opening_pct"].round(
+                        0
+                    ),
+                    "K_B (-)": self.losses_res_df["K_B"].round(2),
+                    "K_orifice (-)": self.losses_res_df["K_orifice"].round(2),
+                    "K_γωνία(5-6) (-)": self.losses_res_df["K_elbow_56"].round(3),
+                    "K_γωνία(7-8) (-)": self.losses_res_df["K_elbow_78"].round(3),
+                    "f_D (-)": self.losses_res_df["f_D"].round(5),
+                }
+            )
             add_styled_table(doc, t_loss)
         self._embed_figure(doc, self.plot_station_a_valve_b)
 
         # Ενότητα 5.3
-        add_formatted_heading(doc, "5.3 Φυγοκεντρικές Αντλίες & Σπηλαίωση (Σταθμός Β)", level=1)
+        add_formatted_heading(
+            doc, "5.3 Φυγοκεντρικές Αντλίες & Σπηλαίωση (Σταθμός Β)", level=1
+        )
         cav = self.cavitation_res
         pf = self.pump_fits
-        add_formatted_paragraph(doc, 
+        add_formatted_paragraph(
+            doc,
             f"• Παραδοχές αναφοράς: Στάθμη δεξαμενής z_tank = {self.z_tank_m:.2f} m ως προς τον άξονα αντλίας, "
-            f"P_v({self.t_amb_c:.1f} °C) = {cav['P_v_kPa']:.2f} kPa, D_manifold = {self.manifold_d_m*1000:.0f} mm.\n"
+            f"P_v({self.t_amb_c:.1f} °C) = {cav['P_v_kPa']:.2f} kPa, D_manifold = {self.manifold_d_m * 1000:.0f} mm.\n"
             f"• 5.3.1 Έναρξη σπηλαίωσης: P_cav,gauge = {cav['P_cav_gauge_bar']:.2f} bar → "
             f"P_cav,abs = {cav['P_cav_abs_kPa']:.2f} kPa → NPSH_A,cav = {cav['NPSH_A_cav_m']:.2f} m\n"
             f"• Προσαρμογές H_P(Q) = H_0 - K_p·Q²: "
-            f"Μονή H_0 = {pf['single_H0']:.2f} m, Παράλληλα H_0 = {pf['parallel_H0']:.2f} m, Σε Σειρά H_0 = {pf['series_H0']:.2f} m"
+            f"Μονή H_0 = {pf['single_H0']:.2f} m, Παράλληλα H_0 = {pf['parallel_H0']:.2f} m, Σε Σειρά H_0 = {pf['series_H0']:.2f} m",
         )
         if not self.pump1_res_df.empty:
-            add_formatted_paragraph(doc, self._format_pump1_step(self.pump1_res_df.iloc[0]))
-            t_p1 = pd.DataFrame({
-                "Γραμμή": self.pump1_res_df["line"],
-                "Q (L/min)": self.pump1_res_df["Q_Lmin"].round(2),
-                "h_f,s (m)": self.pump1_res_df["h_fs_m"].round(2),
-                "h_f,d (m)": self.pump1_res_df["h_fd_m"].round(2),
-                "NPSH_A (m)": self.pump1_res_df["NPSH_A_m"].round(2),
-                "H_P (m)": self.pump1_res_df["H_P_m"].round(2),
-                "Ẇ_h (W)": self.pump1_res_df["W_h_W"].round(1),
-            })
+            add_formatted_paragraph(
+                doc, self._format_pump1_step(self.pump1_res_df.iloc[0])
+            )
+            t_p1 = pd.DataFrame(
+                {
+                    "Γραμμή": self.pump1_res_df["line"],
+                    "Q (L/min)": self.pump1_res_df["Q_Lmin"].round(2),
+                    "h_f,s (m)": self.pump1_res_df["h_fs_m"].round(2),
+                    "h_f,d (m)": self.pump1_res_df["h_fd_m"].round(2),
+                    "NPSH_A (m)": self.pump1_res_df["NPSH_A_m"].round(2),
+                    "H_P (m)": self.pump1_res_df["H_P_m"].round(2),
+                    "Ẇ_h (W)": self.pump1_res_df["W_h_W"].round(1),
+                }
+            )
             add_styled_table(doc, t_p1)
 
         if not self.parallel_res_df.empty:
-            add_formatted_heading(doc, "5.3.4β Παράλληλη Σύνδεση (Αντλία 1 + Αντλία 2)", level=2)
-            t_par = pd.DataFrame({
-                "Γραμμή": self.parallel_res_df["line"],
-                "Q₁ (L/min)": self.parallel_res_df["Q1_Lmin"].round(2),
-                "Q₂ (L/min)": self.parallel_res_df["Q2_Lmin"].round(2),
-                "Q_ολ (L/min)": self.parallel_res_df["Q_tot_Lmin"].round(2),
-                "H_P1 (m)": self.parallel_res_df["H_P1_m"].round(2),
-                "H_P2 (m)": self.parallel_res_df["H_P2_m"].round(2),
-                "H_P,ολ (m)": self.parallel_res_df["H_P_m"].round(2),
-                "Ẇ_h (W)": self.parallel_res_df["W_h_W"].round(1),
-            })
+            add_formatted_heading(
+                doc, "5.3.4β Παράλληλη Σύνδεση (Αντλία 1 + Αντλία 2)", level=2
+            )
+            t_par = pd.DataFrame(
+                {
+                    "Γραμμή": self.parallel_res_df["line"],
+                    "Q₁ (L/min)": self.parallel_res_df["Q1_Lmin"].round(2),
+                    "Q₂ (L/min)": self.parallel_res_df["Q2_Lmin"].round(2),
+                    "Q_ολ (L/min)": self.parallel_res_df["Q_tot_Lmin"].round(2),
+                    "H_P1 (m)": self.parallel_res_df["H_P1_m"].round(2),
+                    "H_P2 (m)": self.parallel_res_df["H_P2_m"].round(2),
+                    "H_P,ολ (m)": self.parallel_res_df["H_P_m"].round(2),
+                    "Ẇ_h (W)": self.parallel_res_df["W_h_W"].round(1),
+                }
+            )
             add_styled_table(doc, t_par)
 
         if not self.series_res_df.empty:
-            add_formatted_heading(doc, "5.3.4γ Σύνδεση σε Σειρά (Αντλία 1 + Αντλία 2)", level=2)
-            t_ser = pd.DataFrame({
-                "Γραμμή": self.series_res_df["line"],
-                "Q (L/min)": self.series_res_df["Q_Lmin"].round(2),
-                "H_P1 (m)": self.series_res_df["H_P1_m"].round(2),
-                "H_P2 (m)": self.series_res_df["H_P2_m"].round(2),
-                "H₁+H₂ (m)": self.series_res_df["H_sum_m"].round(2),
-                "H_P,ολ (m)": self.series_res_df["H_P_m"].round(2),
-                "Ẇ_h (W)": self.series_res_df["W_h_W"].round(1),
-            })
+            add_formatted_heading(
+                doc, "5.3.4γ Σύνδεση σε Σειρά (Αντλία 1 + Αντλία 2)", level=2
+            )
+            t_ser = pd.DataFrame(
+                {
+                    "Γραμμή": self.series_res_df["line"],
+                    "Q (L/min)": self.series_res_df["Q_Lmin"].round(2),
+                    "H_P1 (m)": self.series_res_df["H_P1_m"].round(2),
+                    "H_P2 (m)": self.series_res_df["H_P2_m"].round(2),
+                    "H₁+H₂ (m)": self.series_res_df["H_sum_m"].round(2),
+                    "H_P,ολ (m)": self.series_res_df["H_P_m"].round(2),
+                    "Ẇ_h (W)": self.series_res_df["W_h_W"].round(1),
+                }
+            )
             add_styled_table(doc, t_ser)
 
         for fig_fn in (self.plot_station_b_characteristics, self.plot_station_b_power):
             self._embed_figure(doc, fig_fn)
 
         # Ενότητα 5.4
-        add_formatted_heading(doc, "5.4 Αντλία Διαφράγματος Διπλής Δράσης (Σταθμός Γ1)", level=1)
+        add_formatted_heading(
+            doc, "5.4 Αντλία Διαφράγματος Διπλής Δράσης (Σταθμός Γ1)", level=1
+        )
         if not self.diaphragm_res_df.empty:
-            t_dia = pd.DataFrame({
-                "P_air (bar)": self.diaphragm_res_df["P_air_bar"].round(2),
-                "V₁ (L)": self.diaphragm_res_df["V1_lit"].round(2),
-                "t₁ (s)": self.diaphragm_res_df["t1_sec"].round(2),
-                "Q₁ (L/min)": self.diaphragm_res_df["Q1_Lmin"].round(2),
-                "Q₂ (L/min)": self.diaphragm_res_df["Q2_Lmin"].round(2),
-            })
+            t_dia = pd.DataFrame(
+                {
+                    "P_air (bar)": self.diaphragm_res_df["P_air_bar"].round(2),
+                    "V₁ (L)": self.diaphragm_res_df["V1_lit"].round(2),
+                    "t₁ (s)": self.diaphragm_res_df["t1_sec"].round(2),
+                    "Q₁ (L/min)": self.diaphragm_res_df["Q1_Lmin"].round(2),
+                    "Q₂ (L/min)": self.diaphragm_res_df["Q2_Lmin"].round(2),
+                }
+            )
             add_styled_table(doc, t_dia)
         self._embed_figure(doc, self.plot_station_c_diaphragm)
 
         # Ενότητα 5.5
-        add_formatted_heading(doc, "5.5 Γραναζωτή Αντλία Λαδιού SAE 90 (Σταθμός Γ2)", level=1)
+        add_formatted_heading(
+            doc, "5.5 Γραναζωτή Αντλία Λαδιού SAE 90 (Σταθμός Γ2)", level=1
+        )
         if not self.gear_res_df.empty:
-            add_formatted_paragraph(doc, self._format_gear_step(self.gear_res_df.iloc[0]))
-            t_gear = pd.DataFrame({
-                "Αγωγός": self.gear_res_df["outlet_line"],
-                "N (rpm)": self.gear_res_df["N_rpm"].round(1),
-                "ΔP (bar)": self.gear_res_df["dP_bar"].round(2),
-                "Q (L/min)": self.gear_res_df["Q_Lmin"].round(2),
-                "Q_th (L/min)": self.gear_res_df["Q_th_Lmin"].round(2),
-                "Q_slip (L/min)": self.gear_res_df["Q_slip_Lmin"].round(2),
-                "η_v (%)": (self.gear_res_df["eta_v"] * 100.0).round(1),
-            })
+            add_formatted_paragraph(
+                doc, self._format_gear_step(self.gear_res_df.iloc[0])
+            )
+            t_gear = pd.DataFrame(
+                {
+                    "Αγωγός": self.gear_res_df["outlet_line"],
+                    "N (rpm)": self.gear_res_df["N_rpm"].round(1),
+                    "ΔP (bar)": self.gear_res_df["dP_bar"].round(2),
+                    "Q (L/min)": self.gear_res_df["Q_Lmin"].round(2),
+                    "Q_th (L/min)": self.gear_res_df["Q_th_Lmin"].round(2),
+                    "Q_slip (L/min)": self.gear_res_df["Q_slip_Lmin"].round(2),
+                    "η_v (%)": (self.gear_res_df["eta_v"] * 100.0).round(1),
+                }
+            )
             add_styled_table(doc, t_gear)
 
-        for fig_fn in (self.plot_station_c_gear_p_vs_q, self.plot_station_c_gear_q_vs_n):
+        for fig_fn in (
+            self.plot_station_c_gear_p_vs_q,
+            self.plot_station_c_gear_q_vs_n,
+        ):
             self._embed_figure(doc, fig_fn)
 
         # Παράρτημα
         doc.add_page_break()
-        add_formatted_heading(doc, "Παράρτημα: Αναλυτικοί Υπολογισμοί Υπόλοιπων Μετρήσεων", level=1)
+        add_formatted_heading(
+            doc, "Παράρτημα: Αναλυτικοί Υπολογισμοί Υπόλοιπων Μετρήσεων", level=1
+        )
         for i in range(1, len(self.calib_res_df)):
-            add_formatted_paragraph(doc, self._format_calib_step(self.calib_res_df.iloc[i]))
+            add_formatted_paragraph(
+                doc, self._format_calib_step(self.calib_res_df.iloc[i])
+            )
         for i in range(1, len(self.pump1_res_df)):
-            add_formatted_paragraph(doc, self._format_pump1_step(self.pump1_res_df.iloc[i]))
+            add_formatted_paragraph(
+                doc, self._format_pump1_step(self.pump1_res_df.iloc[i])
+            )
         for i in range(1, len(self.gear_res_df)):
-            add_formatted_paragraph(doc, self._format_gear_step(self.gear_res_df.iloc[i]))
+            add_formatted_paragraph(
+                doc, self._format_gear_step(self.gear_res_df.iloc[i])
+            )
 
         out_buf = io.BytesIO()
         doc.save(out_buf)
@@ -1147,47 +1447,238 @@ class Lab6FluidPumps:
 
 
 if __name__ == "__main__":
-    sample_calib = pd.DataFrame([
-        {"rotameter_E": 12.5, "I_mA": 4.1, "dP_34_mmWS": 0.4, "V_lit": 5.0, "t_sec": 18.0},
-        {"rotameter_E": 18.0, "I_mA": 7.4, "dP_34_mmWS": 5.0, "V_lit": 10.0, "t_sec": 19.0},
-        {"rotameter_E": 23.0, "I_mA": 8.5, "dP_34_mmWS": 9.0, "V_lit": 10.0, "t_sec": 15.0},
-        {"rotameter_E": 30.0, "I_mA": 10.1, "dP_34_mmWS": 16.5, "V_lit": 10.0, "t_sec": 11.0},
-    ])
-    sample_losses = pd.DataFrame([
-        {"valve_opening_pct": 100.0, "dP_12_mmWS": 0.6, "dP_34_mmWS": 12.9, "dP_56_mmWS": 0.2, "dP_78_mmWS": 1.7, "dP_89_mmWS": 0.9},
-        {"valve_opening_pct": 67.0, "dP_12_mmWS": 0.8, "dP_34_mmWS": 12.9, "dP_56_mmWS": 0.3, "dP_78_mmWS": 0.1, "dP_89_mmWS": 1.1},
-        {"valve_opening_pct": 50.0, "dP_12_mmWS": 7.5, "dP_34_mmWS": 13.3, "dP_56_mmWS": 0.3, "dP_78_mmWS": 0.1, "dP_89_mmWS": 1.1},
-    ])
-    sample_pump1 = pd.DataFrame([
-        {"line": "3 mm + 10 mm", "Q1_ind": 75.0, "P_in_bar": -0.21, "P_in1_bar": -0.22, "P_out1_bar": 3.0, "P_out_bar": 3.0},
-        {"line": "3 mm", "Q1_ind": 13.0, "P_in_bar": -0.02, "P_in1_bar": 0.0, "P_out1_bar": 3.6, "P_out_bar": 3.7},
-        {"line": "10 mm", "Q1_ind": 90.5, "P_in_bar": -0.18, "P_in1_bar": -0.18, "P_out1_bar": 3.1, "P_out_bar": 3.1},
-        {"line": "Κλειστή κατάθλιψη", "Q1_ind": 0.0, "P_in_bar": 0.0, "P_in1_bar": 0.0, "P_out1_bar": 3.7, "P_out_bar": 3.8},
-    ])
-    sample_parallel = pd.DataFrame([
-        {"line": "3 mm + 10 mm", "Q1_ind": 22.0, "Q2_ind": 100.0, "P_in_bar": -0.20, "P_in1_bar": -0.15, "P_out1_bar": 3.0, "P_in2_bar": np.nan, "P_out2_bar": 2.75, "P_out_bar": 3.0},
-        {"line": "Κλειστή κατάθλιψη", "Q1_ind": 0.0, "Q2_ind": 0.0, "P_in_bar": 0.0, "P_in1_bar": 0.0, "P_out1_bar": 3.5, "P_in2_bar": np.nan, "P_out2_bar": 3.5, "P_out_bar": 3.7},
-    ])
-    sample_series = pd.DataFrame([
-        {"line": "10 mm", "Q2_ind": 160.0, "P_in_bar": -0.31, "P_in1_bar": -0.35, "P_out1_bar": 3.0, "P_in2_bar": 2.5, "P_out2_bar": 5.5, "P_out_bar": 5.6},
-        {"line": "Κλειστή κατάθλιψη", "Q2_ind": 0.0, "P_in_bar": 0.0, "P_in1_bar": 0.0, "P_out1_bar": 3.5, "P_in2_bar": 3.5, "P_out2_bar": 7.0, "P_out_bar": 0.0},
-    ])
+    sample_calib = pd.DataFrame(
+        [
+            {
+                "rotameter_E": 12.5,
+                "I_mA": 4.1,
+                "dP_34_mmWS": 0.4,
+                "V_lit": 5.0,
+                "t_sec": 18.0,
+            },
+            {
+                "rotameter_E": 18.0,
+                "I_mA": 7.4,
+                "dP_34_mmWS": 5.0,
+                "V_lit": 10.0,
+                "t_sec": 19.0,
+            },
+            {
+                "rotameter_E": 23.0,
+                "I_mA": 8.5,
+                "dP_34_mmWS": 9.0,
+                "V_lit": 10.0,
+                "t_sec": 15.0,
+            },
+            {
+                "rotameter_E": 30.0,
+                "I_mA": 10.1,
+                "dP_34_mmWS": 16.5,
+                "V_lit": 10.0,
+                "t_sec": 11.0,
+            },
+        ]
+    )
+    sample_losses = pd.DataFrame(
+        [
+            {
+                "valve_opening_pct": 100.0,
+                "dP_12_mmWS": 0.6,
+                "dP_34_mmWS": 12.9,
+                "dP_56_mmWS": 0.2,
+                "dP_78_mmWS": 1.7,
+                "dP_89_mmWS": 0.9,
+            },
+            {
+                "valve_opening_pct": 67.0,
+                "dP_12_mmWS": 0.8,
+                "dP_34_mmWS": 12.9,
+                "dP_56_mmWS": 0.3,
+                "dP_78_mmWS": 0.1,
+                "dP_89_mmWS": 1.1,
+            },
+            {
+                "valve_opening_pct": 50.0,
+                "dP_12_mmWS": 7.5,
+                "dP_34_mmWS": 13.3,
+                "dP_56_mmWS": 0.3,
+                "dP_78_mmWS": 0.1,
+                "dP_89_mmWS": 1.1,
+            },
+        ]
+    )
+    sample_pump1 = pd.DataFrame(
+        [
+            {
+                "line": "3 mm + 10 mm",
+                "Q1_ind": 75.0,
+                "P_in_bar": -0.21,
+                "P_in1_bar": -0.22,
+                "P_out1_bar": 3.0,
+                "P_out_bar": 3.0,
+            },
+            {
+                "line": "3 mm",
+                "Q1_ind": 13.0,
+                "P_in_bar": -0.02,
+                "P_in1_bar": 0.0,
+                "P_out1_bar": 3.6,
+                "P_out_bar": 3.7,
+            },
+            {
+                "line": "10 mm",
+                "Q1_ind": 90.5,
+                "P_in_bar": -0.18,
+                "P_in1_bar": -0.18,
+                "P_out1_bar": 3.1,
+                "P_out_bar": 3.1,
+            },
+            {
+                "line": "Κλειστή κατάθλιψη",
+                "Q1_ind": 0.0,
+                "P_in_bar": 0.0,
+                "P_in1_bar": 0.0,
+                "P_out1_bar": 3.7,
+                "P_out_bar": 3.8,
+            },
+        ]
+    )
+    sample_parallel = pd.DataFrame(
+        [
+            {
+                "line": "3 mm + 10 mm",
+                "Q1_ind": 22.0,
+                "Q2_ind": 100.0,
+                "P_in_bar": -0.20,
+                "P_in1_bar": -0.15,
+                "P_out1_bar": 3.0,
+                "P_in2_bar": np.nan,
+                "P_out2_bar": 2.75,
+                "P_out_bar": 3.0,
+            },
+            {
+                "line": "Κλειστή κατάθλιψη",
+                "Q1_ind": 0.0,
+                "Q2_ind": 0.0,
+                "P_in_bar": 0.0,
+                "P_in1_bar": 0.0,
+                "P_out1_bar": 3.5,
+                "P_in2_bar": np.nan,
+                "P_out2_bar": 3.5,
+                "P_out_bar": 3.7,
+            },
+        ]
+    )
+    sample_series = pd.DataFrame(
+        [
+            {
+                "line": "10 mm",
+                "Q2_ind": 160.0,
+                "P_in_bar": -0.31,
+                "P_in1_bar": -0.35,
+                "P_out1_bar": 3.0,
+                "P_in2_bar": 2.5,
+                "P_out2_bar": 5.5,
+                "P_out_bar": 5.6,
+            },
+            {
+                "line": "Κλειστή κατάθλιψη",
+                "Q2_ind": 0.0,
+                "P_in_bar": 0.0,
+                "P_in1_bar": 0.0,
+                "P_out1_bar": 3.5,
+                "P_in2_bar": 3.5,
+                "P_out2_bar": 7.0,
+                "P_out_bar": 0.0,
+            },
+        ]
+    )
     v_tank_lit = (math.pi * (0.22**2) / 4.0) * 0.23 * 1000.0
-    sample_diaphragm = pd.DataFrame([
-        {"P_air_bar": 1.2, "V1_lit": v_tank_lit, "t1_sec": 19.34, "V2_lit": np.nan, "t2_sec": np.nan},
-        {"P_air_bar": 1.5, "V1_lit": v_tank_lit, "t1_sec": 17.54, "V2_lit": np.nan, "t2_sec": np.nan},
-        {"P_air_bar": 2.0, "V1_lit": v_tank_lit, "t1_sec": 14.60, "V2_lit": np.nan, "t2_sec": np.nan},
-    ])
-    sample_gear = pd.DataFrame([
-        {"outlet_line": 1, "Q_ind": 60.0, "P_in_bar": -0.14, "P_out_bar": 1.50, "N_rpm": 210.0},
-        {"outlet_line": 1, "Q_ind": 54.0, "P_in_bar": -0.13, "P_out_bar": 1.30, "N_rpm": 192.4},
-        {"outlet_line": 1, "Q_ind": 44.0, "P_in_bar": -0.12, "P_out_bar": 1.00, "N_rpm": 160.5},
-        {"outlet_line": 1, "Q_ind": 40.0, "P_in_bar": -0.11, "P_out_bar": 0.90, "N_rpm": 146.3},
-        {"outlet_line": 2, "Q_ind": 66.0, "P_in_bar": -0.15, "P_out_bar": 0.55, "N_rpm": 210.0},
-        {"outlet_line": 2, "Q_ind": 60.0, "P_in_bar": -0.14, "P_out_bar": 0.45, "N_rpm": 192.4},
-        {"outlet_line": 2, "Q_ind": 49.0, "P_in_bar": -0.12, "P_out_bar": 0.30, "N_rpm": 160.5},
-        {"outlet_line": 2, "Q_ind": 44.0, "P_in_bar": -0.12, "P_out_bar": 0.25, "N_rpm": 146.3},
-    ])
+    sample_diaphragm = pd.DataFrame(
+        [
+            {
+                "P_air_bar": 1.2,
+                "V1_lit": v_tank_lit,
+                "t1_sec": 19.34,
+                "V2_lit": np.nan,
+                "t2_sec": np.nan,
+            },
+            {
+                "P_air_bar": 1.5,
+                "V1_lit": v_tank_lit,
+                "t1_sec": 17.54,
+                "V2_lit": np.nan,
+                "t2_sec": np.nan,
+            },
+            {
+                "P_air_bar": 2.0,
+                "V1_lit": v_tank_lit,
+                "t1_sec": 14.60,
+                "V2_lit": np.nan,
+                "t2_sec": np.nan,
+            },
+        ]
+    )
+    sample_gear = pd.DataFrame(
+        [
+            {
+                "outlet_line": 1,
+                "Q_ind": 60.0,
+                "P_in_bar": -0.14,
+                "P_out_bar": 1.50,
+                "N_rpm": 210.0,
+            },
+            {
+                "outlet_line": 1,
+                "Q_ind": 54.0,
+                "P_in_bar": -0.13,
+                "P_out_bar": 1.30,
+                "N_rpm": 192.4,
+            },
+            {
+                "outlet_line": 1,
+                "Q_ind": 44.0,
+                "P_in_bar": -0.12,
+                "P_out_bar": 1.00,
+                "N_rpm": 160.5,
+            },
+            {
+                "outlet_line": 1,
+                "Q_ind": 40.0,
+                "P_in_bar": -0.11,
+                "P_out_bar": 0.90,
+                "N_rpm": 146.3,
+            },
+            {
+                "outlet_line": 2,
+                "Q_ind": 66.0,
+                "P_in_bar": -0.15,
+                "P_out_bar": 0.55,
+                "N_rpm": 210.0,
+            },
+            {
+                "outlet_line": 2,
+                "Q_ind": 60.0,
+                "P_in_bar": -0.14,
+                "P_out_bar": 0.45,
+                "N_rpm": 192.4,
+            },
+            {
+                "outlet_line": 2,
+                "Q_ind": 49.0,
+                "P_in_bar": -0.12,
+                "P_out_bar": 0.30,
+                "N_rpm": 160.5,
+            },
+            {
+                "outlet_line": 2,
+                "Q_ind": 44.0,
+                "P_in_bar": -0.12,
+                "P_out_bar": 0.25,
+                "N_rpm": 146.3,
+            },
+        ]
+    )
 
     lab = Lab6FluidPumps(
         calib_df=sample_calib,
@@ -1210,12 +1701,20 @@ if __name__ == "__main__":
 
     print("\n=== STATION B: PUMP 1, SERIES & CAVITATION ===")
     print(lab.cavitation_res)
-    print(lab.pump1_res_df[["line", "Q_Lmin", "H_P_m", "h_fs_m", "h_fd_m", "NPSH_A_m", "W_h_W"]])
+    print(
+        lab.pump1_res_df[
+            ["line", "Q_Lmin", "H_P_m", "h_fs_m", "h_fd_m", "NPSH_A_m", "W_h_W"]
+        ]
+    )
     print(lab.series_res_df[["line", "Q_Lmin", "H_P_m", "W_h_W"]])
 
     print("\n=== STATION C: GEAR PUMP ===")
     print(f"Estimated V_d = {lab.gear_vd_cm3_rev:.2f} cm³/rev")
-    print(lab.gear_res_df[["outlet_line", "N_rpm", "dP_bar", "Q_Lmin", "Q_th_Lmin", "eta_v"]])
+    print(
+        lab.gear_res_df[
+            ["outlet_line", "N_rpm", "dP_bar", "Q_Lmin", "Q_th_Lmin", "eta_v"]
+        ]
+    )
 
     docx_io = lab.generate_docx()
     with open("test_lab6.docx", "wb") as f_out:
