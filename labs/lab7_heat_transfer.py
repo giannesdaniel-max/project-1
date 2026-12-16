@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 from docx.shared import Inches
 
+from utils.docx_equations import add_3stage_equation
 from utils.docx_helpers import (
     add_formatted_heading,
     add_formatted_paragraph,
@@ -246,8 +247,8 @@ class HeatTransferFinalReport:
 
         return fig1, fig2
 
-    def _format_measurement_steps(self, r: pd.Series) -> str:
-        """Επιστρέφει τα βήματα i–vii με τη σειρά του PDF και πλήρη αντικατάσταση αριθμών."""
+    def _format_measurement_steps(self, doc, r: pd.Series) -> None:
+        """Αποδίδει τα βήματα i–vii σε native Word Equations (OMML) σε 3 διαδοχικά στάδια."""
         V = r["V (Volt)"]
         dP = r["ΔP (mmH2O)"]
         Ta = r["Ta (°C)"]
@@ -264,25 +265,68 @@ class HeatTransferFinalReport:
         h_exp = r["h_πειρ (W/m² °C)"]
         h_th = r["h_θεωρ (W/m² °C)"]
 
-        return (
-            f"i. Ρυθμός μεταφοράς θερμότητας (Q̇):\n"
-            f"   Q̇ = V² / R = ({V:.1f} V)² / {self.R:.1f} Ω = {Q:.3f} W\n"
-            f"ii. Ρυθμός μεταφοράς θερμότητας ανά μονάδα επιφάνειας (Φ):\n"
-            f"   A = π · D · L = π · ({self.D_mm:.1f}·10⁻³ m) · ({self.L_mm:.1f}·10⁻³ m) = {self.A:.6f} m²\n"
-            f"   Φ = Q̇ / A = {Q:.3f} W / {self.A:.6f} m² = {Phi:.3f} W/m²\n"
-            f"iii. Διαφορά θερμοκρασιών (Ts - Ta):\n"
-            f"   Ts - Ta = {Ts:.1f} °C - {Ta:.1f} °C = {dT:.1f} °C\n"
-            f"iv. Μέση ταχύτητα του αέρα εντός του αεραγωγού (u):\n"
-            f"   u = 74.294 · √[(Ta + 273.15) · ΔP / p] = 74.294 · √[({Ta:.1f} + 273.15) K · {dP:.1f} mmH₂O / {self.p_amb:.0f} Pa] = {u:.3f} m/s\n"
-            f"v. Αριθμός Reynolds (N_Re):\n"
-            f"   Για Ta = {Ta:.1f} °C (p = 1 atm): ν = {nu*1e6:.2f}·10⁻⁶ m²/s\n"
-            f"   N_Re = (u · D) / ν = ({u:.3f} m/s · {self.D:.4f} m) / ({nu:.4e} m²/s) = {Re:.0f}\n"
-            f"vi. Πειραματικός μέσος συντελεστής μεταφοράς θερμότητας (h_πειρ):\n"
-            f"   h_πειρ = Q̇ / [A · (Ts - Ta)] = {Q:.3f} W / ({self.A:.6f} m² · {dT:.1f} °C) = {h_exp:.3f} W/(m²·°C)\n"
-            f"vii. Θεωρητικός μέσος συντελεστής μεταφοράς θερμότητας (h_θεωρ):\n"
-            f"   Για Ta = {Ta:.1f} °C (p = 1 atm): k = {k_air:.4f} W/(m·°C), N_Pr = {Pr:.4f}, (μ_a/μ_s)^0.25 = 1\n"
-            f"   N_Nu = (0.45 · {Re:.0f}^0.5 + 0.06 · {Re:.0f}^0.666) · {Pr:.4f}^0.4 = {Nu:.3f}\n"
-            f"   h_θεωρ = (N_Nu · k) / D = ({Nu:.3f} · {k_air:.4f} W/(m·°C)) / {self.D:.4f} m = {h_th:.3f} W/(m²·°C)"
+        add_3stage_equation(
+            doc,
+            "i. Ρυθμός μεταφοράς θερμότητας (Q̇):",
+            r"\dot{Q} = \frac{V^2}{R}",
+            rf"\dot{{Q}} = \frac{{\left({V:.1f}\,\text{{V}}\right)^2}}{{{self.R:.1f}\,\Omega}}",
+            rf"\dot{{Q}} = {Q:.3f}\,\text{{W}}",
+        )
+        add_3stage_equation(
+            doc,
+            "ii.α Επιφάνεια μεταφοράς θερμότητας (A):",
+            r"A = \pi \cdot D \cdot L",
+            rf"A = \pi \cdot \left({self.D_mm:.1f}\cdot 10^{{-3}}\,\text{{m}}\right) \cdot \left({self.L_mm:.1f}\cdot 10^{{-3}}\,\text{{m}}\right)",
+            rf"A = {self.A:.6f}\,\text{{m}}^2",
+        )
+        add_3stage_equation(
+            doc,
+            "ii.β Ρυθμός μεταφοράς θερμότητας ανά μονάδα επιφάνειας (Φ):",
+            r"\Phi = \frac{\dot{Q}}{A}",
+            rf"\Phi = \frac{{{Q:.3f}\,\text{{W}}}}{{{self.A:.6f}\,\text{{m}}^2}}",
+            rf"\Phi = {Phi:.3f}\,\text{{W/m}}^2",
+        )
+        add_3stage_equation(
+            doc,
+            "iii. Διαφορά θερμοκρασιών (Ts - Ta):",
+            r"\Delta T = T_s - T_a",
+            rf"\Delta T = {Ts:.1f}\,^\circ\text{{C}} - {Ta:.1f}\,^\circ\text{{C}}",
+            rf"\Delta T = {dT:.1f}\,^\circ\text{{C}}",
+        )
+        add_3stage_equation(
+            doc,
+            "iv. Μέση ταχύτητα του αέρα εντός του αεραγωγού (u):",
+            r"u = 74.294 \cdot \sqrt{\frac{(T_a + 273.15) \cdot \Delta P}{p}}",
+            rf"u = 74.294 \cdot \sqrt{{\frac{{({Ta:.1f} + 273.15)\,\text{{K}} \cdot \left({dP:.1f}\,\text{{mmH}}_2\text{{O}}\right)}}{{{self.p_amb:.0f}\,\text{{Pa}}}}}}",
+            rf"u = {u:.3f}\,\text{{m/s}}",
+        )
+        add_3stage_equation(
+            doc,
+            f"v. Αριθμός Reynolds (για Ta = {Ta:.1f} °C, p = 1 atm: ν = {nu*1e6:.2f}·10⁻⁶ m²/s):",
+            r"N_{\text{Re}} = \frac{u \cdot D}{\nu}",
+            rf"N_{{\text{{Re}}}} = \frac{{\left({u:.3f}\,\text{{m/s}}\right) \cdot \left({self.D:.4f}\,\text{{m}}\right)}}{{{nu:.4e}\,\text{{m}}^2/\text{{s}}}}",
+            rf"N_{{\text{{Re}}}} = {Re:.0f}",
+        )
+        add_3stage_equation(
+            doc,
+            "vi. Πειραματικός μέσος συντελεστής μεταφοράς θερμότητας (h_πειρ):",
+            r"h_{\text{πειρ}} = \frac{\dot{Q}}{A \cdot (T_s - T_a)}",
+            rf"h_{{\text{{πειρ}}}} = \frac{{{Q:.3f}\,\text{{W}}}}{{\left({self.A:.6f}\,\text{{m}}^2\right) \cdot \left({dT:.1f}\,^\circ\text{{C}}\right)}}",
+            rf"h_{{\text{{πειρ}}}} = {h_exp:.3f}\,\text{{W/(m}}^2\cdot\,^\circ\text{{C)}}",
+        )
+        add_3stage_equation(
+            doc,
+            f"vii.α Αριθμός Nusselt (για Ta = {Ta:.1f} °C: k = {k_air:.4f} W/(m·°C), N_Pr = {Pr:.4f}, (μ_a/μ_s)^0.25 = 1):",
+            r"N_{\text{Nu}} = \left(0.45\,N_{\text{Re}}^{0.5} + 0.06\,N_{\text{Re}}^{0.666}\right) N_{\text{Pr}}^{0.4}",
+            rf"N_{{\text{{Nu}}}} = \left(0.45 \cdot {Re:.0f}^{{0.5}} + 0.06 \cdot {Re:.0f}^{{0.666}}\right) \cdot {Pr:.4f}^{{0.4}}",
+            rf"N_{{\text{{Nu}}}} = {Nu:.3f}",
+        )
+        add_3stage_equation(
+            doc,
+            "vii.β Θεωρητικός μέσος συντελεστής μεταφοράς θερμότητας (h_θεωρ):",
+            r"h_{\text{θεωρ}} = \frac{N_{\text{Nu}} \cdot k}{D}",
+            rf"h_{{\text{{θεωρ}}}} = \frac{{{Nu:.3f} \cdot \left({k_air:.4f}\,\text{{W/(m}}\cdot\,^\circ\text{{C)}}\right)}}{{{self.D:.4f}\,\text{{m}}}}",
+            rf"h_{{\text{{θεωρ}}}} = {h_th:.3f}\,\text{{W/(m}}^2\cdot\,^\circ\text{{C)}}",
         )
 
     def generate_docx(self) -> io.BytesIO:
@@ -297,7 +341,7 @@ class HeatTransferFinalReport:
         # 2. Υπολογισμοί (i–ix)
         add_formatted_heading(doc, "2. Υπολογισμοί", level=1)
         rep_row = self.results_df[self.results_df["Αριθμός πειράματος"] == self.rep_idx].iloc[0]
-        add_formatted_paragraph(doc, self._format_measurement_steps(rep_row))
+        self._format_measurement_steps(doc, rep_row)
 
         fig1, fig2 = self.generate_plots()
 
@@ -356,7 +400,7 @@ class HeatTransferFinalReport:
                     f"Πείραμα #{int(r['Αριθμός πειράματος'])} ({r['Σειρά Πειράματος']}):",
                     bold=True,
                 )
-                add_formatted_paragraph(doc, self._format_measurement_steps(r))
+                self._format_measurement_steps(doc, r)
 
         out_buf = io.BytesIO()
         doc.save(out_buf)
