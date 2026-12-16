@@ -31,7 +31,7 @@ def _zero_datasets() -> dict[str, pd.DataFrame]:
                     "dP_78_mmWS": 0.0,
                     "dP_89_mmWS": 0.0,
                 }
-                for pct in (100.0, 67.0, 50.0)
+                for pct in (100.0, 70.0, 50.0)
             ]
         ),
         "pump1": pd.DataFrame(
@@ -114,238 +114,60 @@ def _has_valid_lab6_data(
 
 
 def _sample_datasets() -> dict[str, pd.DataFrame]:
-    """Επιστρέφει τα ενδεικτικά πειραματικά δεδομένα (Ομάδα 5)."""
-    v_tank_lit = round((math.pi * (0.22**2) / 4.0) * 0.23 * 1000.0, 2)
+    """Επιστρέφει τα ενδεικτικά πειραματικά δεδομένα."""
     return {
         "calib": pd.DataFrame(
             [
-                {
-                    "rotameter_E": 12.5,
-                    "I_mA": 4.1,
-                    "dP_34_mmWS": 0.4,
-                    "V_lit": 5.0,
-                    "t_sec": 18.0,
-                },
-                {
-                    "rotameter_E": 18.0,
-                    "I_mA": 7.4,
-                    "dP_34_mmWS": 5.0,
-                    "V_lit": 10.0,
-                    "t_sec": 19.0,
-                },
-                {
-                    "rotameter_E": 23.0,
-                    "I_mA": 8.5,
-                    "dP_34_mmWS": 9.0,
-                    "V_lit": 10.0,
-                    "t_sec": 15.0,
-                },
-                {
-                    "rotameter_E": 30.0,
-                    "I_mA": 10.1,
-                    "dP_34_mmWS": 16.5,
-                    "V_lit": 10.0,
-                    "t_sec": 11.0,
-                },
+                {"rotameter_E": 16.0, "I_mA": 4.9, "dP_34_mmWS": 77.0, "V_lit": 10.0, "t_sec": 20.01},
+                {"rotameter_E": 29.0, "I_mA": 8.3, "dP_34_mmWS": 155.0, "V_lit": 10.0, "t_sec": 7.95},
+                {"rotameter_E": 34.0, "I_mA": 10.1, "dP_34_mmWS": 169.0, "V_lit": 20.0, "t_sec": 15.19},
+                {"rotameter_E": np.nan, "I_mA": 11.2, "dP_34_mmWS": 218.0, "V_lit": 20.0, "t_sec": 19.18},
             ]
         ),
         "losses": pd.DataFrame(
             [
-                {
-                    "valve_opening_pct": 100.0,
-                    "dP_12_mmWS": 0.6,
-                    "dP_34_mmWS": 12.9,
-                    "dP_56_mmWS": 0.2,
-                    "dP_78_mmWS": 1.7,
-                    "dP_89_mmWS": 0.9,
-                },
-                {
-                    "valve_opening_pct": 67.0,
-                    "dP_12_mmWS": 0.8,
-                    "dP_34_mmWS": 12.9,
-                    "dP_56_mmWS": 0.3,
-                    "dP_78_mmWS": 0.1,
-                    "dP_89_mmWS": 1.1,
-                },
-                {
-                    "valve_opening_pct": 50.0,
-                    "dP_12_mmWS": 7.5,
-                    "dP_34_mmWS": 13.3,
-                    "dP_56_mmWS": 0.3,
-                    "dP_78_mmWS": 0.1,
-                    "dP_89_mmWS": 1.1,
-                },
+                {"valve_opening_pct": 100.0, "dP_12_mmWS": 5.0, "dP_34_mmWS": 193.0, "dP_56_mmWS": 5.0, "dP_78_mmWS": 3.0, "dP_89_mmWS": 10.0},
+                {"valve_opening_pct": 70.0, "dP_12_mmWS": 28.0, "dP_34_mmWS": 192.0, "dP_56_mmWS": 5.0, "dP_78_mmWS": 2.0, "dP_89_mmWS": 10.0},
+                {"valve_opening_pct": 50.0, "dP_12_mmWS": 64.0, "dP_34_mmWS": 188.0, "dP_56_mmWS": 5.0, "dP_78_mmWS": 1.5, "dP_89_mmWS": 10.0},
             ]
         ),
         "pump1": pd.DataFrame(
             [
-                {
-                    "line": "3 mm + 10 mm",
-                    "Q1_ind": 75.0,
-                    "P_in_bar": -0.21,
-                    "P_in1_bar": -0.22,
-                    "P_out1_bar": 3.0,
-                    "P_out_bar": 3.0,
-                },
-                {
-                    "line": "3 mm",
-                    "Q1_ind": 13.0,
-                    "P_in_bar": -0.02,
-                    "P_in1_bar": 0.0,
-                    "P_out1_bar": 3.6,
-                    "P_out_bar": 3.7,
-                },
-                {
-                    "line": "10 mm",
-                    "Q1_ind": 90.5,
-                    "P_in_bar": -0.18,
-                    "P_in1_bar": -0.18,
-                    "P_out1_bar": 3.1,
-                    "P_out_bar": 3.1,
-                },
-                {
-                    "line": "Κλειστή κατάθλιψη",
-                    "Q1_ind": 0.0,
-                    "P_in_bar": 0.0,
-                    "P_in1_bar": 0.0,
-                    "P_out1_bar": 3.7,
-                    "P_out_bar": 3.8,
-                },
+                {"line": "3 mm + 10 mm", "Q1_ind": 90.0, "P_in_bar": -0.18, "P_in1_bar": -0.19, "P_out1_bar": 3.2, "P_out_bar": 2.85},
+                {"line": "3 mm", "Q1_ind": 10.0, "P_in_bar": -0.01, "P_in1_bar": 0.0, "P_out1_bar": 3.6, "P_out_bar": 3.65},
+                {"line": "10 mm", "Q1_ind": 89.0, "P_in_bar": -0.16, "P_in1_bar": -0.16, "P_out1_bar": 3.2, "P_out_bar": 3.00},
+                {"line": "Κλειστή κατάθλιψη", "Q1_ind": 0.0, "P_in_bar": 0.0, "P_in1_bar": 0.0, "P_out1_bar": 3.7, "P_out_bar": 3.8},
             ]
         ),
         "parallel": pd.DataFrame(
             [
-                {
-                    "line": "3 mm + 10 mm",
-                    "Q1_ind": 22.0,
-                    "Q2_ind": 100.0,
-                    "P_in_bar": -0.20,
-                    "P_in1_bar": -0.15,
-                    "P_out1_bar": 3.0,
-                    "P_in2_bar": np.nan,
-                    "P_out2_bar": 2.75,
-                    "P_out_bar": 3.0,
-                },
-                {
-                    "line": "Κλειστή κατάθλιψη",
-                    "Q1_ind": 0.0,
-                    "Q2_ind": 0.0,
-                    "P_in_bar": 0.0,
-                    "P_in1_bar": 0.0,
-                    "P_out1_bar": 3.5,
-                    "P_in2_bar": np.nan,
-                    "P_out2_bar": 3.5,
-                    "P_out_bar": 3.7,
-                },
+                {"line": "3 mm + 10 mm", "Q1_ind": 46.0, "Q2_ind": 99.0, "P_in_bar": -0.18, "P_in1_bar": -0.17, "P_out1_bar": 3.4, "P_in2_bar": np.nan, "P_out2_bar": 3.1, "P_out_bar": 3.2},
+                {"line": "Κλειστή κατάθλιψη", "Q1_ind": 0.0, "Q2_ind": 0.0, "P_in_bar": 0.0, "P_in1_bar": 0.0, "P_out1_bar": 3.7, "P_in2_bar": np.nan, "P_out2_bar": 3.55, "P_out_bar": 3.8},
             ]
         ),
         "series": pd.DataFrame(
             [
-                {
-                    "line": "10 mm",
-                    "Q2_ind": 160.0,
-                    "P_in_bar": -0.31,
-                    "P_in1_bar": -0.35,
-                    "P_out1_bar": 3.0,
-                    "P_in2_bar": 2.5,
-                    "P_out2_bar": 5.5,
-                    "P_out_bar": 5.6,
-                },
-                {
-                    "line": "Κλειστή κατάθλιψη",
-                    "Q2_ind": 0.0,
-                    "P_in_bar": 0.0,
-                    "P_in1_bar": 0.0,
-                    "P_out1_bar": 3.5,
-                    "P_in2_bar": 3.5,
-                    "P_out2_bar": 7.0,
-                    "P_out_bar": 0.0,
-                },
+                {"line": "10 mm", "Q2_ind": 150.0, "P_in_bar": -0.29, "P_in1_bar": -0.30, "P_out1_bar": 2.9, "P_in2_bar": 2.3, "P_out2_bar": 5.5, "P_out_bar": 4.5},
+                {"line": "Κλειστή κατάθλιψη", "Q2_ind": 0.0, "P_in_bar": 0.0, "P_in1_bar": 0.0, "P_out1_bar": 3.5, "P_in2_bar": 2.8, "P_out2_bar": 7.0, "P_out_bar": 0.0},
             ]
         ),
         "diaphragm": pd.DataFrame(
             [
-                {
-                    "P_air_bar": 1.2,
-                    "V1_lit": v_tank_lit,
-                    "t1_sec": 19.34,
-                    "V2_lit": np.nan,
-                    "t2_sec": np.nan,
-                },
-                {
-                    "P_air_bar": 1.5,
-                    "V1_lit": v_tank_lit,
-                    "t1_sec": 17.54,
-                    "V2_lit": np.nan,
-                    "t2_sec": np.nan,
-                },
-                {
-                    "P_air_bar": 2.0,
-                    "V1_lit": v_tank_lit,
-                    "t1_sec": 14.60,
-                    "V2_lit": np.nan,
-                    "t2_sec": np.nan,
-                },
+                {"P_air_bar": 1.2, "V1_lit": (math.pi * (0.22**2) / 4.0) * 0.28 * 1000.0, "t1_sec": 20.08, "V2_lit": np.nan, "t2_sec": np.nan},
+                {"P_air_bar": 1.5, "V1_lit": (math.pi * (0.22**2) / 4.0) * 0.25 * 1000.0, "t1_sec": 16.90, "V2_lit": np.nan, "t2_sec": np.nan},
+                {"P_air_bar": 2.0, "V1_lit": (math.pi * (0.22**2) / 4.0) * 0.22 * 1000.0, "t1_sec": 14.10, "V2_lit": np.nan, "t2_sec": np.nan},
             ]
         ),
         "gear": pd.DataFrame(
             [
-                {
-                    "outlet_line": 1,
-                    "Q_ind": 60.0,
-                    "P_in_bar": -0.14,
-                    "P_out_bar": 1.50,
-                    "N_rpm": 210.0,
-                },
-                {
-                    "outlet_line": 1,
-                    "Q_ind": 54.0,
-                    "P_in_bar": -0.13,
-                    "P_out_bar": 1.30,
-                    "N_rpm": 192.4,
-                },
-                {
-                    "outlet_line": 1,
-                    "Q_ind": 44.0,
-                    "P_in_bar": -0.12,
-                    "P_out_bar": 1.00,
-                    "N_rpm": 160.5,
-                },
-                {
-                    "outlet_line": 1,
-                    "Q_ind": 40.0,
-                    "P_in_bar": -0.11,
-                    "P_out_bar": 0.90,
-                    "N_rpm": 146.3,
-                },
-                {
-                    "outlet_line": 2,
-                    "Q_ind": 66.0,
-                    "P_in_bar": -0.15,
-                    "P_out_bar": 0.55,
-                    "N_rpm": 210.0,
-                },
-                {
-                    "outlet_line": 2,
-                    "Q_ind": 60.0,
-                    "P_in_bar": -0.14,
-                    "P_out_bar": 0.45,
-                    "N_rpm": 192.4,
-                },
-                {
-                    "outlet_line": 2,
-                    "Q_ind": 49.0,
-                    "P_in_bar": -0.12,
-                    "P_out_bar": 0.30,
-                    "N_rpm": 160.5,
-                },
-                {
-                    "outlet_line": 2,
-                    "Q_ind": 44.0,
-                    "P_in_bar": -0.12,
-                    "P_out_bar": 0.25,
-                    "N_rpm": 146.3,
-                },
+                {"outlet_line": 1, "Q_ind": 67.0, "P_in_bar": -0.15, "P_out_bar": 1.90, "N_rpm": 146.3},
+                {"outlet_line": 1, "Q_ind": 61.0, "P_in_bar": -0.14, "P_out_bar": 1.70, "N_rpm": 132.9},
+                {"outlet_line": 1, "Q_ind": 56.0, "P_in_bar": -0.24, "P_out_bar": 1.55, "N_rpm": 122.9},
+                {"outlet_line": 1, "Q_ind": 49.0, "P_in_bar": -0.19, "P_out_bar": 1.35, "N_rpm": 108.9},
+                {"outlet_line": 2, "Q_ind": 74.0, "P_in_bar": -0.16, "P_out_bar": 0.80, "N_rpm": 146.3},
+                {"outlet_line": 2, "Q_ind": 67.0, "P_in_bar": -0.15, "P_out_bar": 0.70, "N_rpm": 132.2},
+                {"outlet_line": 2, "Q_ind": 62.0, "P_in_bar": -0.14, "P_out_bar": 0.65, "N_rpm": 122.9},
+                {"outlet_line": 2, "Q_ind": 55.0, "P_in_bar": -0.13, "P_out_bar": 0.55, "N_rpm": 108.9},
             ]
         ),
     }
@@ -377,9 +199,9 @@ def render() -> dict | None:
         st.caption("Μπορείτε να φορτώσετε ενδεικτικές πειραματικές μετρήσεις για να δείτε τη λειτουργία της εφαρμογής.")
         if st.button("Φόρτωση ενδεικτικών δεδομένων", key="l6_load_sample"):
             st.session_state["lab6_data"] = _sample_datasets()
-            st.session_state["l6_rotref"] = 26.0
-            st.session_state["l6_iref"] = 9.3
-            st.session_state["l6_pcav"] = -0.85
+            st.session_state["l6_rotref"] = 31.0
+            st.session_state["l6_iref"] = 10.6
+            st.session_state["l6_pcav"] = -0.80
             for ed_key in ("ed_l6_calib", "ed_l6_losses", "ed_l6_p1", "ed_l6_par", "ed_l6_ser", "ed_l6_dia", "ed_l6_gear"):
                 st.session_state.pop(ed_key, None)
             st.session_state["lab6_out"] = None
@@ -446,14 +268,14 @@ def render() -> dict | None:
             )
             z_tank_m = st.number_input(
                 "Στάθμη δεξαμενής zₜₐₙₖ (m)",
-                value=-0.50,
+                value=-1.07,
                 step=0.05,
                 format="%.2f",
                 key="l6_ztank",
             )
             dz_pump_m = st.number_input(
                 "Υψομ. διαφορά αντλίας Δz (m)",
-                value=0.0,
+                value=0.59,
                 step=0.05,
                 format="%.2f",
                 key="l6_dzp",

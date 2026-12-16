@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 from docx.shared import Inches
 
+from utils.docx_equations import add_3stage_equation
 from utils.docx_helpers import (
     add_formatted_heading,
     add_formatted_paragraph,
@@ -368,9 +369,13 @@ class HeatExchangerFinalReport:
 
         return fig_trans
 
-    def _format_steady_steps(self, r: pd.Series) -> str:
-        """Επιστρέφει όλα τα βήματα i–vi με πλήρη αλγεβρική μορφή, αντικατάσταση αριθμών και μονάδες."""
-        hdirt_str = f"{r['hdirt (W/m²·K)']:.2f} W/(m²·K)" if math.isfinite(r["hdirt (W/m²·K)"]) else "∞"
+    def _format_steady_steps(self, doc, r: pd.Series) -> None:
+        """Αποδίδει όλα τα βήματα i–vi σε native Word Equations (OMML) σε 3 διαδοχικά στάδια."""
+        hdirt_latex = (
+            rf"{r['hdirt (W/m²·K)']:.2f}\,\text{{W/(m}}^2\cdot\text{{K)}}"
+            if math.isfinite(r["hdirt (W/m²·K)"])
+            else r"\infty"
+        )
         s_h = r["ρ_h"] / 999.0
         s_c = r["ρ_c"] / 999.0
         vt_fps = (r["Gt (kg/m²·s)"] / r["ρ_h"]) * 3.28084
@@ -379,60 +384,271 @@ class HeatExchangerFinalReport:
         Ds_ft = self.Ds * 3.28084
         de_ft = self.de * 3.28084
 
-        return (
-            f"i. Ισοζύγιο ενέργειας στον εναλλάκτη (Q̇h = Q̇c + Q̇loss):\n"
-            f"   Th,m = (Th,in + Th,out) / 2 = ({r['Thot,in (°C)']:.1f} + {r['Thot,out (°C)']:.1f}) / 2 = {r['Th,m (°C)']:.2f} °C  →  ρ_h = {r['ρ_h']:.1f} kg/m³, Cp,h = {r['Cp_h']:.0f} J/(kg·K), μ_h = {r['μ_h']*1e3:.3f} mPa·s, kh = {r['k_h']:.3f} W/(m·K)\n"
-            f"   Tc,m = (Tc,in + Tc,out) / 2 = ({r['Tcold,in (°C)']:.1f} + {r['Tcold,out (°C)']:.1f}) / 2 = {r['Tc,m (°C)']:.2f} °C  →  ρ_c = {r['ρ_c']:.1f} kg/m³, Cp,c = {r['Cp_c']:.0f} J/(kg·K), μ_c = {r['μ_c']*1e3:.3f} mPa·s, kc = {r['k_c']:.3f} W/(m·K)\n"
-            f"   ṁh = V̇h · ρ_h = ({r['Qhot (L/hr)']:.0f}·10⁻³ / 3600 m³/s) · {r['ρ_h']:.1f} kg/m³ = {r['mh (kg/s)']:.5f} kg/s\n"
-            f"   ṁc = V̇c · ρ_c = ({r['Qcold (L/hr)']:.0f}·10⁻³ / 3600 m³/s) · {r['ρ_c']:.1f} kg/m³ = {r['mc (kg/s)']:.5f} kg/s\n"
-            f"   Q̇h = ṁh · Cp,h · (Th,in - Th,out) = {r['mh (kg/s)']:.5f} · {r['Cp_h']:.0f} · ({r['Thot,in (°C)']:.1f} - {r['Thot,out (°C)']:.1f}) = {r['Qh (W)']:.2f} W\n"
-            f"   Q̇c = ṁc · Cp,c · (Tc,out - Tc,in) = {r['mc (kg/s)']:.5f} · {r['Cp_c']:.0f} · ({r['Tcold,out (°C)']:.1f} - {r['Tcold,in (°C)']:.1f}) = {r['Qc (W)']:.2f} W\n"
-            f"   Q̇loss = Q̇h - Q̇c = {r['Qh (W)']:.2f} - {r['Qc (W)']:.2f} = {r['Qloss (W)']:.2f} W\n\n"
+        # i. Ισοζύγιο ενέργειας
+        add_formatted_paragraph(doc, "i. Ισοζύγιο ενέργειας στον εναλλάκτη (Q̇h = Q̇c + Q̇loss):", bold=True)
+        add_3stage_equation(
+            doc,
+            "• Μέση θερμοκρασία θερμού ρεύματος:",
+            r"T_{h,m} = \frac{T_{h,\text{in}} + T_{h,\text{out}}}{2}",
+            rf"T_{{h,m}} = \frac{{{r['Thot,in (°C)']:.1f}\,^\circ\text{{C}} + {r['Thot,out (°C)']:.1f}\,^\circ\text{{C}}}}{{2}}",
+            rf"T_{{h,m}} = {r['Th,m (°C)']:.2f}\,^\circ\text{{C}}",
+        )
+        add_formatted_paragraph(
+            doc,
+            f"  Ιδιότητες θερμού νερού (@ {r['Th,m (°C)']:.2f} °C): ρ_h = {r['ρ_h']:.1f} kg/m³, Cp,h = {r['Cp_h']:.0f} J/(kg·K), μ_h = {r['μ_h']*1e3:.3f} mPa·s, kh = {r['k_h']:.3f} W/(m·K)",
+        )
+        add_3stage_equation(
+            doc,
+            "• Μέση θερμοκρασία ψυχρού ρεύματος:",
+            r"T_{c,m} = \frac{T_{c,\text{in}} + T_{c,\text{out}}}{2}",
+            rf"T_{{c,m}} = \frac{{{r['Tcold,in (°C)']:.1f}\,^\circ\text{{C}} + {r['Tcold,out (°C)']:.1f}\,^\circ\text{{C}}}}{{2}}",
+            rf"T_{{c,m}} = {r['Tc,m (°C)']:.2f}\,^\circ\text{{C}}",
+        )
+        add_formatted_paragraph(
+            doc,
+            f"  Ιδιότητες ψυχρού νερού (@ {r['Tc,m (°C)']:.2f} °C): ρ_c = {r['ρ_c']:.1f} kg/m³, Cp,c = {r['Cp_c']:.0f} J/(kg·K), μ_c = {r['μ_c']*1e3:.3f} mPa·s, kc = {r['k_c']:.3f} W/(m·K)",
+        )
+        add_3stage_equation(
+            doc,
+            "• Παροχή μάζας θερμού ρεύματος:",
+            r"\dot{m}_h = \dot{V}_h \cdot \rho_h",
+            rf"\dot{{m}}_h = \left(\frac{{{r['Qhot (L/hr)']:.0f}\cdot 10^{{-3}}\,\text{{m}}^3/\text{{h}}}}{{3600\,\text{{s/h}}}}\right) \cdot \left({r['ρ_h']:.1f}\,\text{{kg/m}}^3\right)",
+            rf"\dot{{m}}_h = {r['mh (kg/s)']:.5f}\,\text{{kg/s}}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Παροχή μάζας ψυχρού ρεύματος:",
+            r"\dot{m}_c = \dot{V}_c \cdot \rho_c",
+            rf"\dot{{m}}_c = \left(\frac{{{r['Qcold (L/hr)']:.0f}\cdot 10^{{-3}}\,\text{{m}}^3/\text{{h}}}}{{3600\,\text{{s/h}}}}\right) \cdot \left({r['ρ_c']:.1f}\,\text{{kg/m}}^3\right)",
+            rf"\dot{{m}}_c = {r['mc (kg/s)']:.5f}\,\text{{kg/s}}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Θερμική ισχύς θερμού ρεύματος:",
+            r"\dot{Q}_h = \dot{m}_h \cdot C_{p,h} \cdot (T_{h,\text{in}} - T_{h,\text{out}})",
+            rf"\dot{{Q}}_h = \left({r['mh (kg/s)']:.5f}\,\text{{kg/s}}\right) \cdot \left({r['Cp_h']:.0f}\,\text{{J/(kg}}\cdot\text{{K)}}\right) \cdot \left({r['Thot,in (°C)']:.1f} - {r['Thot,out (°C)']:.1f}\right)\,\text{{K}}",
+            rf"\dot{{Q}}_h = {r['Qh (W)']:.2f}\,\text{{W}}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Θερμική ισχύς ψυχρού ρεύματος:",
+            r"\dot{Q}_c = \dot{m}_c \cdot C_{p,c} \cdot (T_{c,\text{out}} - T_{c,\text{in}})",
+            rf"\dot{{Q}}_c = \left({r['mc (kg/s)']:.5f}\,\text{{kg/s}}\right) \cdot \left({r['Cp_c']:.0f}\,\text{{J/(kg}}\cdot\text{{K)}}\right) \cdot \left({r['Tcold,out (°C)']:.1f} - {r['Tcold,in (°C)']:.1f}\right)\,\text{{K}}",
+            rf"\dot{{Q}}_c = {r['Qc (W)']:.2f}\,\text{{W}}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Θερμικές απώλειες προς το περιβάλλον:",
+            r"\dot{Q}_{\text{loss}} = \dot{Q}_h - \dot{Q}_c",
+            rf"\dot{{Q}}_{{\text{{loss}}}} = {r['Qh (W)']:.2f}\,\text{{W}} - {r['Qc (W)']:.2f}\,\text{{W}}",
+            rf"\dot{{Q}}_{{\text{{loss}}}} = {r['Qloss (W)']:.2f}\,\text{{W}}",
+        )
 
-            f"ii. Πειραματικός ολικός συντελεστής μεταφοράς θερμότητας (Utot,exp):\n"
-            f"   Σ(ni·Li) = {self.n1}·{self.L1_cm/100:.2f} + {self.n2}·{self.L2_cm/100:.2f} + {self.n3}·{self.L3_cm/100:.2f} = {self.L_total_m:.2f} m\n"
-            f"   Ao = π · dt,o · Σ(ni·Li) = π · {self.dto:.4f} m · {self.L_total_m:.2f} m = {self.Ao:.4f} m²\n"
-            f"   ΔT1 = Th,in - Tc,out = {r['Thot,in (°C)']:.1f} - {r['Tcold,out (°C)']:.1f} = {r['ΔT1 (°C)']:.1f} °C\n"
-            f"   ΔT2 = Th,out - Tc,in = {r['Thot,out (°C)']:.1f} - {r['Tcold,in (°C)']:.1f} = {r['ΔT2 (°C)']:.1f} °C\n"
-            f"   ΔTlm,CF = (ΔT1 - ΔT2) / ln(ΔT1 / ΔT2) = ({r['ΔT1 (°C)']:.1f} - {r['ΔT2 (°C)']:.1f}) / ln({r['ΔT1 (°C)']:.1f} / {r['ΔT2 (°C)']:.1f}) = {r['ΔTlm,CF (°C)']:.2f} °C\n"
-            f"   η_H = (Th,out - Th,in) / (Tc,in - Th,in) = ({r['Thot,out (°C)']:.1f} - {r['Thot,in (°C)']:.1f}) / ({r['Tcold,in (°C)']:.1f} - {r['Thot,in (°C)']:.1f}) = {r['η_H']:.4f}\n"
-            f"   Z = (Tc,in - Tc,out) / (Th,out - Th,in) = ({r['Tcold,in (°C)']:.1f} - {r['Tcold,out (°C)']:.1f}) / ({r['Thot,out (°C)']:.1f} - {r['Thot,in (°C)']:.1f}) = {r['Z']:.4f}  →  FG = {r['FG']:.3f}\n"
-            f"   Utot,exp = Q̇h / (Ao · FG · ΔTlm,CF) = {r['Qh (W)']:.2f} / ({self.Ao:.4f} · {r['FG']:.3f} · {r['ΔTlm,CF (°C)']:.2f}) = {r['Utot,exp (W/m²·K)']:.2f} W/(m²·K)\n\n"
+        # ii. Πειραματικός ολικός συντελεστής
+        add_formatted_paragraph(doc, "ii. Πειραματικός ολικός συντελεστής μεταφοράς θερμότητας (Utot,exp):", bold=True)
+        add_3stage_equation(
+            doc,
+            "• Συνολικό μήκος αυλών:",
+            r"L_{\text{tot}} = \sum n_i L_i",
+            rf"L_{{\text{{tot}}}} = {self.n1}\cdot {self.L1_cm/100:.2f}\,\text{{m}} + {self.n2}\cdot {self.L2_cm/100:.2f}\,\text{{m}} + {self.n3}\cdot {self.L3_cm/100:.2f}\,\text{{m}}",
+            rf"L_{{\text{{tot}}}} = {self.L_total_m:.2f}\,\text{{m}}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Εξωτερική επιφάνεια εναλλαγής θερμότητας:",
+            r"A_o = \pi \cdot d_{t,o} \cdot L_{\text{tot}}",
+            rf"A_o = \pi \cdot \left({self.dto:.4f}\,\text{{m}}\right) \cdot \left({self.L_total_m:.2f}\,\text{{m}}\right)",
+            rf"A_o = {self.Ao:.4f}\,\text{{m}}^2",
+        )
+        add_3stage_equation(
+            doc,
+            "• Ακραία διαφορά θερμοκρασίας ΔT₁:",
+            r"\Delta T_1 = T_{h,\text{in}} - T_{c,\text{out}}",
+            rf"\Delta T_1 = {r['Thot,in (°C)']:.1f}\,^\circ\text{{C}} - {r['Tcold,out (°C)']:.1f}\,^\circ\text{{C}}",
+            rf"\Delta T_1 = {r['ΔT1 (°C)']:.1f}\,\text{{K}}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Ακραία διαφορά θερμοκρασίας ΔT₂:",
+            r"\Delta T_2 = T_{h,\text{out}} - T_{c,\text{in}}",
+            rf"\Delta T_2 = {r['Thot,out (°C)']:.1f}\,^\circ\text{{C}} - {r['Tcold,in (°C)']:.1f}\,^\circ\text{{C}}",
+            rf"\Delta T_2 = {r['ΔT2 (°C)']:.1f}\,\text{{K}}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Μέση Λογαριθμική Διαφορά Θερμοκρασίας (αντιρροή):",
+            r"\Delta T_{lm,\text{CF}} = \frac{\Delta T_1 - \Delta T_2}{\ln(\Delta T_1 / \Delta T_2)}",
+            rf"\Delta T_{{lm,\text{{CF}}}} = \frac{{{r['ΔT1 (°C)']:.1f}\,\text{{K}} - {r['ΔT2 (°C)']:.1f}\,\text{{K}}}}{{\ln({r['ΔT1 (°C)']:.1f} / {r['ΔT2 (°C)']:.1f})}}",
+            rf"\Delta T_{{lm,\text{{CF}}}} = {r['ΔTlm,CF (°C)']:.2f}\,\text{{K}}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Παράμετρος απόδοσης η_H:",
+            r"\eta_H = \frac{T_{h,\text{out}} - T_{h,\text{in}}}{T_{c,\text{in}} - T_{h,\text{in}}}",
+            rf"\eta_H = \frac{{{r['Thot,out (°C)']:.1f} - {r['Thot,in (°C)']:.1f}}}{{{r['Tcold,in (°C)']:.1f} - {r['Thot,in (°C)']:.1f}}}",
+            rf"\eta_H = {r['η_H']:.4f}",
+        )
+        add_3stage_equation(
+            doc,
+            f"• Λόγος θερμοχωρητικοτήτων Z (συντελεστής διόρθωσης FG = {r['FG']:.3f}):",
+            r"Z = \frac{T_{c,\text{in}} - T_{c,\text{out}}}{T_{h,\text{out}} - T_{h,\text{in}}}",
+            rf"Z = \frac{{{r['Tcold,in (°C)']:.1f} - {r['Tcold,out (°C)']:.1f}}}{{{r['Thot,out (°C)']:.1f} - {r['Thot,in (°C)']:.1f}}}",
+            rf"Z = {r['Z']:.4f}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Πειραματικός ολικός συντελεστής μεταφοράς θερμότητας:",
+            r"U_{\text{tot,exp}} = \frac{\dot{Q}_h}{A_o \cdot F_G \cdot \Delta T_{lm,\text{CF}}}",
+            rf"U_{{\text{{tot,exp}}}} = \frac{{{r['Qh (W)']:.2f}\,\text{{W}}}}{{\left({self.Ao:.4f}\,\text{{m}}^2\right) \cdot {r['FG']:.3f} \cdot \left({r['ΔTlm,CF (°C)']:.2f}\,\text{{K}}\right)}}",
+            rf"U_{{\text{{tot,exp}}}} = {r['Utot,exp (W/m²·K)']:.2f}\,\text{{W/(m}}^2\cdot\text{{K)}}",
+        )
 
-            f"iii. Θεωρητικοί μερικοί συντελεστές μεταφοράς θερμότητας (hi & ho):\n"
-            f"   • Πλευρά αυλών (θερμό ρεύμα):\n"
-            f"     at = Nt · (π · dt,i² / 4) = {self.N_tubes} · (π · {self.dti:.4f}² / 4) = {self.at:.6f} m²\n"
-            f"     Gt = ṁh / at = {r['mh (kg/s)']:.5f} / {self.at:.6f} = {r['Gt (kg/m²·s)']:.2f} kg/(m²·s) = {r['Gt_imp (lb/hr·ft²)']:.1f} lb/(hr·ft²)\n"
-            f"     Ret = (dt,i · Gt) / μ_h = ({self.dti:.4f} · {r['Gt (kg/m²·s)']:.2f}) / {r['μ_h']:.3e} = {r['Re_t']:.0f}\n"
-            f"     Pr_t = (Cp,h · μ_h) / kh = ({r['Cp_h']:.0f} · {r['μ_h']:.3e}) / {r['k_h']:.3f} = {r['Pr_t']:.2f}  →  jH,t = {r['jH,t']:.2f}\n"
-            f"     hi = jH,t · (kh / dt,i) · Pr_t^(1/3) = {r['jH,t']:.2f} · ({r['k_h']:.3f} / {self.dti:.4f}) · {r['Pr_t']:.2f}^(1/3) = {r['hi (W/m²·K)']:.2f} W/(m²·K)\n"
-            f"   • Πλευρά κελύφους (ψυχρό ρεύμα):\n"
-            f"     C' = PT - dt,o = {self.PT:.5f} - {self.dto:.4f} = {self.C_prime:.5f} m\n"
-            f"     as = (Ds · C' · B) / PT = ({self.Ds:.3f} · {self.C_prime:.5f} · {self.B:.3f}) / {self.PT:.5f} = {self.as_area:.6f} m²\n"
-            f"     de = {self.de:.5f} m\n"
-            f"     Gs = ṁc / as = {r['mc (kg/s)']:.5f} / {self.as_area:.6f} = {r['Gs (kg/m²·s)']:.2f} kg/(m²·s) = {r['Gs_imp (lb/hr·ft²)']:.1f} lb/(hr·ft²)\n"
-            f"     Res = (de · Gs) / μ_c = ({self.de:.5f} · {r['Gs (kg/m²·s)']:.2f}) / {r['μ_c']:.3e} = {r['Re_s']:.0f}\n"
-            f"     Pr_s = (Cp,c · μ_c) / kc = ({r['Cp_c']:.0f} · {r['μ_c']:.3e}) / {r['k_c']:.3f} = {r['Pr_s']:.2f}  →  jH,s = {r['jH,s']:.2f}\n"
-            f"     ho = jH,s · (kc / de) · Pr_s^(1/3) = {r['jH,s']:.2f} · ({r['k_c']:.3f} / {self.de:.5f}) · {r['Pr_s']:.2f}^(1/3) = {r['ho (W/m²·K)']:.2f} W/(m²·K)\n\n"
+        # iii. Θεωρητικοί μερικοί συντελεστές
+        add_formatted_paragraph(doc, "iii. Θεωρητικοί μερικοί συντελεστές μεταφοράς θερμότητας (hi & ho):", bold=True)
+        add_formatted_paragraph(doc, "  • Πλευρά αυλών (θερμό ρεύμα):")
+        add_3stage_equation(
+            doc,
+            "    Διατομή ροής αυλών:",
+            r"a_t = N_t \cdot \frac{\pi d_{t,i}^2}{4}",
+            rf"a_t = {self.N_tubes} \cdot \frac{{\pi \cdot \left({self.dti:.4f}\,\text{{m}}\right)^2}}{{4}}",
+            rf"a_t = {self.at:.6f}\,\text{{m}}^2",
+        )
+        add_3stage_equation(
+            doc,
+            "    Μαζική παροχή επιφάνειας αυλών:",
+            r"G_t = \frac{\dot{m}_h}{a_t}",
+            rf"G_t = \frac{{{r['mh (kg/s)']:.5f}\,\text{{kg/s}}}}{{{self.at:.6f}\,\text{{m}}^2}}",
+            rf"G_t = {r['Gt (kg/m²·s)']:.2f}\,\text{{kg/(m}}^2\cdot\text{{s)}} = {r['Gt_imp (lb/hr·ft²)']:.1f}\,\text{{lb/(hr}}\cdot\text{{ft}}^2\text{{)}}",
+        )
+        add_3stage_equation(
+            doc,
+            "    Αριθμός Reynolds αυλών:",
+            r"\text{Re}_t = \frac{d_{t,i} \cdot G_t}{\mu_h}",
+            rf"\text{{Re}}_t = \frac{{\left({self.dti:.4f}\,\text{{m}}\right) \cdot \left({r['Gt (kg/m²·s)']:.2f}\,\text{{kg/(m}}^2\cdot\text{{s)}}\right)}}{{{r['μ_h']:.3e}\,\text{{Pa}}\cdot\text{{s}}}}",
+            rf"\text{{Re}}_t = {r['Re_t']:.0f}",
+        )
+        add_3stage_equation(
+            doc,
+            f"    Αριθμός Prandtl αυλών (jH,t = {r['jH,t']:.2f}):",
+            r"\text{Pr}_t = \frac{C_{p,h} \cdot \mu_h}{k_h}",
+            rf"\text{{Pr}}_t = \frac{{\left({r['Cp_h']:.0f}\,\text{{J/(kg}}\cdot\text{{K)}}\right) \cdot \left({r['μ_h']:.3e}\,\text{{Pa}}\cdot\text{{s}}\right)}}{{{r['k_h']:.3f}\,\text{{W/(m}}\cdot\text{{K)}}}}",
+            rf"\text{{Pr}}_t = {r['Pr_t']:.2f}",
+        )
+        add_3stage_equation(
+            doc,
+            "    Συντελεστής συναγωγής αυλών:",
+            r"h_i = j_{H,t} \cdot \frac{k_h}{d_{t,i}} \cdot \text{Pr}_t^{1/3}",
+            rf"h_i = {r['jH,t']:.2f} \cdot \frac{{{r['k_h']:.3f}\,\text{{W/(m}}\cdot\text{{K)}}}}{{{self.dti:.4f}\,\text{{m}}}} \cdot {r['Pr_t']:.2f}^{{1/3}}",
+            rf"h_i = {r['hi (W/m²·K)']:.2f}\,\text{{W/(m}}^2\cdot\text{{K)}}",
+        )
 
-            f"iv. Θεωρητικός ολικός συντελεστής μεταφοράς θερμότητας (Utot,th):\n"
-            f"   xw = dt,o - dt,i = {self.dto:.4f} - {self.dti:.4f} = {self.xw:.4f} m\n"
-            f"   dLM = (dt,o - dt,i) / ln(dt,o / dt,i) = ({self.dto:.4f} - {self.dti:.4f}) / ln({self.dto:.4f} / {self.dti:.4f}) = {self.dLM:.5f} m\n"
-            f"   kw = {self.k_wall_imp:.1f} Btu/(ft·hr·°F) · 1.7307 = {self.k_wall:.2f} W/(m·K)\n"
-            f"   Utot,th = [ (1/hi)·(dt,o/dt,i) + (xw/kw)·(dt,o/dLM) + (1/ho) ]⁻¹\n"
-            f"          = [ (1/{r['hi (W/m²·K)']:.2f})·({self.dto:.4f}/{self.dti:.4f}) + ({self.xw:.4f}/{self.k_wall:.2f})·({self.dto:.4f}/{self.dLM:.5f}) + (1/{r['ho (W/m²·K)']:.2f}) ]⁻¹ = {r['Utot,th (W/m²·K)']:.2f} W/(m²·K)\n\n"
+        add_formatted_paragraph(doc, "  • Πλευρά κελύφους (ψυχρό ρεύμα):")
+        add_3stage_equation(
+            doc,
+            "    Διάκενο μεταξύ αυλών:",
+            r"C' = P_T - d_{t,o}",
+            rf"C' = {self.PT:.5f}\,\text{{m}} - {self.dto:.4f}\,\text{{m}}",
+            rf"C' = {self.C_prime:.5f}\,\text{{m}}",
+        )
+        add_3stage_equation(
+            doc,
+            f"    Διατομή ροής κελύφους (ισοδύναμη διάμετρος de = {self.de:.5f} m):",
+            r"a_s = \frac{D_s \cdot C' \cdot B}{P_T}",
+            rf"a_s = \frac{{\left({self.Ds:.3f}\,\text{{m}}\right) \cdot \left({self.C_prime:.5f}\,\text{{m}}\right) \cdot \left({self.B:.3f}\,\text{{m}}\right)}}{{{self.PT:.5f}\,\text{{m}}}}",
+            rf"a_s = {self.as_area:.6f}\,\text{{m}}^2",
+        )
+        add_3stage_equation(
+            doc,
+            "    Μαζική παροχή επιφάνειας κελύφους:",
+            r"G_s = \frac{\dot{m}_c}{a_s}",
+            rf"G_s = \frac{{{r['mc (kg/s)']:.5f}\,\text{{kg/s}}}}{{{self.as_area:.6f}\,\text{{m}}^2}}",
+            rf"G_s = {r['Gs (kg/m²·s)']:.2f}\,\text{{kg/(m}}^2\cdot\text{{s)}} = {r['Gs_imp (lb/hr·ft²)']:.1f}\,\text{{lb/(hr}}\cdot\text{{ft}}^2\text{{)}}",
+        )
+        add_3stage_equation(
+            doc,
+            "    Αριθμός Reynolds κελύφους:",
+            r"\text{Re}_s = \frac{d_e \cdot G_s}{\mu_c}",
+            rf"\text{{Re}}_s = \frac{{\left({self.de:.5f}\,\text{{m}}\right) \cdot \left({r['Gs (kg/m²·s)']:.2f}\,\text{{kg/(m}}^2\cdot\text{{s)}}\right)}}{{{r['μ_c']:.3e}\,\text{{Pa}}\cdot\text{{s}}}}",
+            rf"\text{{Re}}_s = {r['Re_s']:.0f}",
+        )
+        add_3stage_equation(
+            doc,
+            f"    Αριθμός Prandtl κελύφους (jH,s = {r['jH,s']:.2f}):",
+            r"\text{Pr}_s = \frac{C_{p,c} \cdot \mu_c}{k_c}",
+            rf"\text{{Pr}}_s = \frac{{\left({r['Cp_c']:.0f}\,\text{{J/(kg}}\cdot\text{{K)}}\right) \cdot \left({r['μ_c']:.3e}\,\text{{Pa}}\cdot\text{{s}}\right)}}{{{r['k_c']:.3f}\,\text{{W/(m}}\cdot\text{{K)}}}}",
+            rf"\text{{Pr}}_s = {r['Pr_s']:.2f}",
+        )
+        add_3stage_equation(
+            doc,
+            "    Συντελεστής συναγωγής κελύφους:",
+            r"h_o = j_{H,s} \cdot \frac{k_c}{d_e} \cdot \text{Pr}_s^{1/3}",
+            rf"h_o = {r['jH,s']:.2f} \cdot \frac{{{r['k_c']:.3f}\,\text{{W/(m}}\cdot\text{{K)}}}}{{{self.de:.5f}\,\text{{m}}}} \cdot {r['Pr_s']:.2f}^{{1/3}}",
+            rf"h_o = {r['ho (W/m²·K)']:.2f}\,\text{{W/(m}}^2\cdot\text{{K)}}",
+        )
 
-            f"v. Συντελεστής ρύπανσης (hdirt):\n"
-            f"   1/hdirt = (Utot,th - Utot,exp) / (Utot,th · Utot,exp) = ({r['Utot,th (W/m²·K)']:.2f} - {r['Utot,exp (W/m²·K)']:.2f}) / ({r['Utot,th (W/m²·K)']:.2f} · {r['Utot,exp (W/m²·K)']:.2f}) = {r['1/hdirt (m²·K/W)']:.6f} m²·K/W\n"
-            f"   hdirt = {hdirt_str}\n\n"
+        # iv. Θεωρητικός ολικός συντελεστής
+        add_formatted_paragraph(doc, "iv. Θεωρητικός ολικός συντελεστής μεταφοράς θερμότητας (Utot,th):", bold=True)
+        add_3stage_equation(
+            doc,
+            "• Πάχος τοιχώματος αυλού:",
+            r"x_w = d_{t,o} - d_{t,i}",
+            rf"x_w = {self.dto:.4f}\,\text{{m}} - {self.dti:.4f}\,\text{{m}}",
+            rf"x_w = {self.xw:.4f}\,\text{{m}}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Λογαριθμική μέση διάμετρος τοιχώματος:",
+            r"d_{LM} = \frac{d_{t,o} - d_{t,i}}{\ln(d_{t,o} / d_{t,i})}",
+            rf"d_{{LM}} = \frac{{{self.dto:.4f}\,\text{{m}} - {self.dti:.4f}\,\text{{m}}}}{{\ln({self.dto:.4f} / {self.dti:.4f})}}",
+            rf"d_{{LM}} = {self.dLM:.5f}\,\text{{m}}",
+        )
+        add_3stage_equation(
+            doc,
+            f"• Θεωρητικός ολικός συντελεστής (kw = {self.k_wall:.2f} W/(m·K)):",
+            r"U_{\text{tot,th}} = \left[\frac{1}{h_i}\frac{d_{t,o}}{d_{t,i}} + \frac{x_w}{k_w}\frac{d_{t,o}}{d_{LM}} + \frac{1}{h_o}\right]^{-1}",
+            rf"U_{{\text{{tot,th}}}} = \left[\frac{{1}}{{{r['hi (W/m²·K)']:.2f}}}\frac{{{self.dto:.4f}}}{{{self.dti:.4f}}} + \frac{{{self.xw:.4f}}}{{{self.k_wall:.2f}}}\frac{{{self.dto:.4f}}}{{{self.dLM:.5f}}} + \frac{{1}}{{{r['ho (W/m²·K)']:.2f}}}\right]^{{-1}}",
+            rf"U_{{\text{{tot,th}}}} = {r['Utot,th (W/m²·K)']:.2f}\,\text{{W/(m}}^2\cdot\text{{K)}}",
+        )
 
-            f"vi. Πτώση πίεσης αυλών (ΔPt,th) και κελύφους (ΔPs,th):\n"
-            f"   • Αυλοί: dt,i = {dti_ft:.4f} ft, Σ(Li·ni) = {L_tot_ft:.2f} ft, ft = {r['ft (ft²/in²)']:.6f} ft²/in², sh = {s_h:.3f}, φt = 1\n"
-            f"     ΔPt = [ft · Gt² · Σ(Li·ni)] / (5.22·10¹⁰ · dt,i · sh · φt) = [{r['ft (ft²/in²)']:.6f} · {r['Gt_imp (lb/hr·ft²)']:.1f}² · {L_tot_ft:.2f}] / (5.22·10¹⁰ · {dti_ft:.4f} · {s_h:.3f} · 1) = {r['ΔPt (psi)']:.5f} psi\n"
-            f"     V = Gt / ρ_h = {vt_fps:.3f} ft/s  →  ΔPr = (4·n / sh) · (V² / 2g') · (62.5 / 144) = (4·{self.n_passes} / {s_h:.3f}) · ({vt_fps:.3f}² / 64.348) · (62.5 / 144) = {r['ΔPr (psi)']:.5f} psi\n"
-            f"     ΔPt,th = ΔPt + ΔPr = {r['ΔPt (psi)']:.5f} + {r['ΔPr (psi)']:.5f} = {r['ΔPt,th (psi)']:.5f} psi = {r['ΔPt,th (Pa)']:.2f} Pa (ΔPt,exp = {r['ΔPt,exp (bar)']:.2f} bar)\n"
-            f"   • Κέλυφος: Ds = {Ds_ft:.4f} ft, de = {de_ft:.4f} ft, N+1 = {self.n_baffle_spaces}, fs = {r['fs (ft²/in²)']:.6f} ft²/in², sc = {s_c:.3f}, φs = 1\n"
-            f"     ΔPs,th = [fs · Gs² · Ds · (N+1)] / (5.22·10¹⁰ · de · sc · φs) = [{r['fs (ft²/in²)']:.6f} · {r['Gs_imp (lb/hr·ft²)']:.1f}² · {Ds_ft:.4f} · {self.n_baffle_spaces}] / (5.22·10¹⁰ · {de_ft:.4f} · {s_c:.3f} · 1) = {r['ΔPs,th (psi)']:.5f} psi = {r['ΔPs,th (Pa)']:.2f} Pa (ΔPs,exp = {r['ΔPs,exp (bar)']:.2f} bar)"
+        # v. Συντελεστής ρύπανσης
+        add_formatted_paragraph(doc, "v. Συντελεστής ρύπανσης (hdirt):", bold=True)
+        add_3stage_equation(
+            doc,
+            "• Αντίσταση ρύπανσης:",
+            r"\frac{1}{h_{\text{dirt}}} = \frac{U_{\text{tot,th}} - U_{\text{tot,exp}}}{U_{\text{tot,th}} \cdot U_{\text{tot,exp}}}",
+            rf"\frac{{1}}{{h_{{\text{{dirt}}}}}} = \frac{{{r['Utot,th (W/m²·K)']:.2f} - {r['Utot,exp (W/m²·K)']:.2f}}}{{{r['Utot,th (W/m²·K)']:.2f} \cdot {r['Utot,exp (W/m²·K)']:.2f}}}",
+            rf"\frac{{1}}{{h_{{\text{{dirt}}}}}} = {r['1/hdirt (m²·K/W)']:.6f}\,\text{{m}}^2\cdot\text{{K/W}},\; h_{{\text{{dirt}}}} = {hdirt_latex}",
+        )
+
+        # vi. Πτώση πίεσης
+        add_formatted_paragraph(doc, "vi. Πτώση πίεσης αυλών (ΔPt,th) και κελύφους (ΔPs,th):", bold=True)
+        add_3stage_equation(
+            doc,
+            f"• Πτώση πίεσης τριβής αυλών (dt,i = {dti_ft:.4f} ft, Σ(Li·ni) = {L_tot_ft:.2f} ft, ft = {r['ft (ft²/in²)']:.6f} ft²/in², sh = {s_h:.3f}):",
+            r"\Delta P_t = \frac{f_t \cdot G_t^2 \cdot \sum(L_i n_i)}{5.22\times 10^{10} \cdot d_{t,i} \cdot s_h \cdot \phi_t}",
+            rf"\Delta P_t = \frac{{{r['ft (ft²/in²)']:.6f} \cdot {r['Gt_imp (lb/hr·ft²)']:.1f}^2 \cdot {L_tot_ft:.2f}}}{{5.22\times 10^{{10}} \cdot {dti_ft:.4f} \cdot {s_h:.3f} \cdot 1}}",
+            rf"\Delta P_t = {r['ΔPt (psi)']:.5f}\,\text{{psi}}",
+        )
+        add_3stage_equation(
+            doc,
+            f"• Πτώση πίεσης επιστροφής αυλών (V = {vt_fps:.3f} ft/s):",
+            r"\Delta P_r = \frac{4n}{s_h} \cdot \frac{V^2}{2g'} \cdot \frac{62.5}{144}",
+            rf"\Delta P_r = \frac{{4 \cdot {self.n_passes}}}{{{s_h:.3f}}} \cdot \frac{{{vt_fps:.3f}^2}}{{64.348}} \cdot \frac{{62.5}}{{144}}",
+            rf"\Delta P_r = {r['ΔPr (psi)']:.5f}\,\text{{psi}}",
+        )
+        add_3stage_equation(
+            doc,
+            f"• Συνολική θεωρητική πτώση πίεσης αυλών (ΔPt,exp = {r['ΔPt,exp (bar)']:.2f} bar):",
+            r"\Delta P_{t,\text{th}} = \Delta P_t + \Delta P_r",
+            rf"\Delta P_{{t,\text{{th}}}} = {r['ΔPt (psi)']:.5f}\,\text{{psi}} + {r['ΔPr (psi)']:.5f}\,\text{{psi}}",
+            rf"\Delta P_{{t,\text{{th}}}} = {r['ΔPt,th (psi)']:.5f}\,\text{{psi}} = {r['ΔPt,th (Pa)']:.2f}\,\text{{Pa}}",
+        )
+        add_3stage_equation(
+            doc,
+            f"• Θεωρητική πτώση πίεσης κελύφους (Ds = {Ds_ft:.4f} ft, de = {de_ft:.4f} ft, N+1 = {self.n_baffle_spaces}, fs = {r['fs (ft²/in²)']:.6f} ft²/in², sc = {s_c:.3f}, ΔPs,exp = {r['ΔPs,exp (bar)']:.2f} bar):",
+            r"\Delta P_{s,\text{th}} = \frac{f_s \cdot G_s^2 \cdot D_s \cdot (N+1)}{5.22\times 10^{10} \cdot d_e \cdot s_c \cdot \phi_s}",
+            rf"\Delta P_{{s,\text{{th}}}} = \frac{{{r['fs (ft²/in²)']:.6f} \cdot {r['Gs_imp (lb/hr·ft²)']:.1f}^2 \cdot {Ds_ft:.4f} \cdot {self.n_baffle_spaces}}}{{5.22\times 10^{{10}} \cdot {de_ft:.4f} \cdot {s_c:.3f} \cdot 1}}",
+            rf"\Delta P_{{s,\text{{th}}}} = {r['ΔPs,th (psi)']:.5f}\,\text{{psi}} = {r['ΔPs,th (Pa)']:.2f}\,\text{{Pa}}",
         )
 
     def generate_docx(self) -> io.BytesIO:
@@ -469,7 +685,7 @@ class HeatExchangerFinalReport:
         # 3. Αναλυτικοί Υπολογισμοί Μόνιμης Κατάστασης (i–vi)
         add_formatted_heading(doc, "3. Υπολογισμοί Μόνιμης Κατάστασης", level=1)
         rep_row = self.results_df[self.results_df["Αριθμός πειράματος"] == self.rep_idx].iloc[0]
-        add_formatted_paragraph(doc, self._format_steady_steps(rep_row))
+        self._format_steady_steps(doc, rep_row)
 
         # 4. Συγκεντρωτικός Πίνακας Αποτελεσμάτων
         add_formatted_heading(doc, "4. Συγκεντρωτικός Πίνακας Αποτελεσμάτων", level=1)
@@ -504,10 +720,9 @@ class HeatExchangerFinalReport:
 
         other_rows = self.results_df[self.results_df["Αριθμός πειράματος"] != self.rep_idx]
         if not other_rows.empty:
-            add_formatted_paragraph(doc, "\n")
             for _, r in other_rows.iterrows():
-                add_formatted_paragraph(doc, f"Πείραμα #{int(r['Αριθμός πειράματος'])}:", bold=True)
-                add_formatted_paragraph(doc, self._format_steady_steps(r))
+                add_formatted_heading(doc, f"Πείραμα #{int(r['Αριθμός πειράματος'])}", level=2)
+                self._format_steady_steps(doc, r)
 
         out_buf = io.BytesIO()
         doc.save(out_buf)

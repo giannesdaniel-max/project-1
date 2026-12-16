@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 from docx.shared import Inches
 
+from utils.docx_equations import add_3stage_equation
 from utils.docx_helpers import (
     add_formatted_heading,
     add_formatted_paragraph,
@@ -291,27 +292,73 @@ class BoilingCondensationLab:
             "u_overall": u_overall,
         }
 
-    # --- Αναλυτικές Πράξεις (Τύπος = Αντικατάσταση = Αποτέλεσμα) ---
-    def _format_boiling_step(self, r: pd.Series) -> str:
+    # --- Αναλυτικές Πράξεις (Native Word Equations OMML σε 3 στάδια) ---
+    def _format_boiling_step(self, doc, r: pd.Series) -> None:
         p = self.props_b1
-        return (
-            f"Μέτρηση {int(r['Α/Α'])} (Q̇ = {r['Q_W']:.1f} W, T_s = {r['T_s_C']:.1f} °C, T_sat = {r['T_liquid_C']:.1f} °C):\n"
-            f"• Περίσσεια θερμοκρασίας: ΔT_excess = T_s - T_sat = {r['T_s_C']:.1f} - {r['T_liquid_C']:.1f} = {r['dT_excess']:.2f} °C (K)\n"
-            f"• Πειραματική θερμική ροή: q̇_exp = Q̇ / A_heater = {r['Q_W']:.1f} W / {self.a_heater:.4f} m² = {r['q_exp_W_m2']:.1f} W/m² ({r['q_exp_kW_m2']:.2f} kW/m²)\n"
-            f"• Πειραματικός συντελεστής συναγωγής: h_exp = q̇_exp / ΔT_excess = {r['q_exp_W_m2']:.1f} / {r['dT_excess']:.2f} = {r['h_exp_W_m2K']:.1f} W/(m²·K) ({r['h_exp_kW_m2K']:.3f} kW/(m²·K))\n"
-            f"• Θεωρητική θερμική ροή (Rohsenow): q̇_th = μ_l · h_fg · [g(ρ_l - ρ_v)/σ]^(1/2) · [c_p,l · ΔT_excess / (C_sf · h_fg · Pr_l^n)]^3 = "
-            f"({p['mu_l_SI']:.3e} Pa·s) · ({p['h_fg']:.0f} J/kg) · [{self.g:.2f}·({p['rho_l']:.1f} - {p['rho_v']:.2f})/{p['sigma_SI']:.5f}]^(1/2) · "
-            f"[{p['cp_l_SI']:.1f}·{r['dT_excess']:.2f} / ({self.c_sf}·{p['h_fg']:.0f}·{p['Pr_l']:.3f}^{self.n_exp})]^3 = "
-            f"{r['q_th_W_m2']:.1f} W/m² ({r['q_th_kW_m2']:.2f} kW/m²)\n"
-            f"• Θεωρητικός συντελεστής συναγωγής: h_th = q̇_th / ΔT_excess = {r['q_th_W_m2']:.1f} / {r['dT_excess']:.2f} = {r['h_th_W_m2K']:.1f} W/(m²·K) ({r['h_th_kW_m2K']:.3f} kW/(m²·K))\n"
+        add_formatted_paragraph(
+            doc,
+            f"Μέτρηση {int(r['Α/Α'])} (Q̇ = {r['Q_W']:.1f} W, T_s = {r['T_s_C']:.1f} °C, T_sat = {r['T_liquid_C']:.1f} °C):",
+            bold=True,
+        )
+        add_3stage_equation(
+            doc,
+            "• Περίσσεια θερμοκρασίας:",
+            r"\Delta T_{\text{excess}} = T_s - T_{\text{sat}}",
+            rf"\Delta T_{{\text{{excess}}}} = {r['T_s_C']:.1f}\,^\circ\text{{C}} - {r['T_liquid_C']:.1f}\,^\circ\text{{C}}",
+            rf"\Delta T_{{\text{{excess}}}} = {r['dT_excess']:.2f}\,\text{{K}}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Πειραματική θερμική ροή:",
+            r"\dot{q}_{\text{exp}} = \frac{\dot{Q}}{A_{\text{heater}}}",
+            rf"\dot{{q}}_{{\text{{exp}}}} = \frac{{{r['Q_W']:.1f}\,\text{{W}}}}{{{self.a_heater:.4f}\,\text{{m}}^2}}",
+            rf"\dot{{q}}_{{\text{{exp}}}} = {r['q_exp_W_m2']:.1f}\,\text{{W/m}}^2 = {r['q_exp_kW_m2']:.2f}\,\text{{kW/m}}^2",
+        )
+        add_3stage_equation(
+            doc,
+            "• Πειραματικός συντελεστής συναγωγής:",
+            r"h_{\text{exp}} = \frac{\dot{q}_{\text{exp}}}{\Delta T_{\text{excess}}}",
+            rf"h_{{\text{{exp}}}} = \frac{{{r['q_exp_W_m2']:.1f}\,\text{{W/m}}^2}}{{{r['dT_excess']:.2f}\,\text{{K}}}}",
+            rf"h_{{\text{{exp}}}} = {r['h_exp_W_m2K']:.1f}\,\text{{W/(m}}^2\cdot\text{{K)}} = {r['h_exp_kW_m2K']:.3f}\,\text{{kW/(m}}^2\cdot\text{{K)}}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Θεωρητική θερμική ροή (σχέση Rohsenow):",
+            r"\dot{q}_{\text{th}} = \mu_l h_{fg} \sqrt{\frac{g(\rho_l - \rho_v)}{\sigma}} \left(\frac{c_{p,l}\,\Delta T_{\text{excess}}}{C_{sf}\,h_{fg}\,\text{Pr}_l^n}\right)^3",
+            rf"\dot{{q}}_{{\text{{th}}}} = \left({p['mu_l_SI']:.3e}\,\text{{Pa}}\cdot\text{{s}}\right)\left({p['h_fg']:.0f}\,\text{{J/kg}}\right)\sqrt{{\frac{{{self.g:.2f}({p['rho_l']:.1f}-{p['rho_v']:.2f})}}{{{p['sigma_SI']:.5f}}}}}\left(\frac{{{p['cp_l_SI']:.1f}\cdot {r['dT_excess']:.2f}}}{{{self.c_sf}\cdot {p['h_fg']:.0f}\cdot {p['Pr_l']:.3f}^{{{self.n_exp}}}}}\right)^3",
+            rf"\dot{{q}}_{{\text{{th}}}} = {r['q_th_W_m2']:.1f}\,\text{{W/m}}^2 = {r['q_th_kW_m2']:.2f}\,\text{{kW/m}}^2",
+        )
+        add_3stage_equation(
+            doc,
+            "• Θεωρητικός συντελεστής συναγωγής:",
+            r"h_{\text{th}} = \frac{\dot{q}_{\text{th}}}{\Delta T_{\text{excess}}}",
+            rf"h_{{\text{{th}}}} = \frac{{{r['q_th_W_m2']:.1f}\,\text{{W/m}}^2}}{{{r['dT_excess']:.2f}\,\text{{K}}}}",
+            rf"h_{{\text{{th}}}} = {r['h_th_W_m2K']:.1f}\,\text{{W/(m}}^2\cdot\text{{K)}} = {r['h_th_kW_m2K']:.3f}\,\text{{kW/(m}}^2\cdot\text{{K)}}",
         )
 
-    def _format_sat_step(self, r: pd.Series) -> str:
-        return (
-            f"Μέτρηση {int(r['Α/Α'])} (P_gauge = {r['P_gauge_kPa']:.1f} kPa, T_liquid = {r['T_liquid_exp_C']:.1f} °C):\n"
-            f"• Απόλυτη πίεση: P_abs = P_gauge + P_atm = {r['P_gauge_kPa']:.1f} + {self.p_atm_kpa:.2f} = {r['P_abs_kPa']:.2f} kPa\n"
-            f"• Βιβλιογραφική θερμοκρασία κορεσμού (NIST @ {r['P_abs_kPa']:.2f} kPa): T_sat,NIST = {r['T_sat_NIST_C']:.2f} °C\n"
-            f"• Σχετικό σφάλμα: %Σφάλμα = |{r['T_liquid_exp_C']:.1f} - {r['T_sat_NIST_C']:.2f}| / {r['T_sat_NIST_C']:.2f} × 100 = {r['err_pct']:.2f} %\n"
+    def _format_sat_step(self, doc, r: pd.Series) -> None:
+        add_formatted_paragraph(
+            doc,
+            f"Μέτρηση {int(r['Α/Α'])} (P_gauge = {r['P_gauge_kPa']:.1f} kPa, T_liquid = {r['T_liquid_exp_C']:.1f} °C):",
+            bold=True,
+        )
+        add_3stage_equation(
+            doc,
+            "• Απόλυτη πίεση:",
+            r"P_{\text{abs}} = P_{\text{gauge}} + P_{\text{atm}}",
+            rf"P_{{\text{{abs}}}} = {r['P_gauge_kPa']:.1f}\,\text{{kPa}} + {self.p_atm_kpa:.2f}\,\text{{kPa}}",
+            rf"P_{{\text{{abs}}}} = {r['P_abs_kPa']:.2f}\,\text{{kPa}}",
+        )
+        add_formatted_paragraph(
+            doc,
+            f"• Βιβλιογραφική θερμοκρασία κορεσμού (NIST @ {r['P_abs_kPa']:.2f} kPa): T_sat,NIST = {r['T_sat_NIST_C']:.2f} °C",
+        )
+        add_3stage_equation(
+            doc,
+            "• Σχετικό σφάλμα θερμοκρασίας:",
+            r"\%\text{Σφάλμα} = \frac{|T_{\text{exp}} - T_{\text{sat,NIST}}|}{T_{\text{sat,NIST}}} \times 100\%",
+            rf"\%\text{{Σφάλμα}} = \frac{{|{r['T_liquid_exp_C']:.1f}\,^\circ\text{{C}} - {r['T_sat_NIST_C']:.2f}\,^\circ\text{{C}}|}}{{{r['T_sat_NIST_C']:.2f}\,^\circ\text{{C}}}} \times 100\%",
+            rf"\%\text{{Σφάλμα}} = {r['err_pct']:.2f}\%",
         )
 
     # --- Διαγράμματα ---
@@ -393,13 +440,44 @@ class BoilingCondensationLab:
         # 1. Αρχική Κατάσταση Ισορροπίας & Οπτικές Παρατηρήσεις
         add_formatted_heading(doc, "1. Αρχική Κατάσταση Ισορροπίας & Οπτική Παρατήρηση (Μέρος 1)", level=1)
         eq = self.eq_res
-        add_formatted_paragraph(doc, 
-            f"• Ατμοσφαιρική πίεση: P_atm = {self.eq_data['p_barom_hpa']:.1f} hPa × 0.1 = {eq['p_atm']:.2f} kPa\n"
-            f"• Απόλυτη πίεση θαλάμου: P_abs = P_gauge + P_atm = {eq['p_gauge']:.1f} + {eq['p_atm']:.2f} = {eq['p_abs']:.2f} kPa\n"
-            f"• Βιβλιογραφική τάση ατμών NIST (@ {eq['t_liq']:.1f} °C): P_sat,NIST = {eq['p_sat_nist']:.2f} kPa\n"
-            f"• Σχετικό σφάλμα: %Σφάλμα = |{eq['p_abs']:.2f} - {eq['p_sat_nist']:.2f}| / {eq['p_sat_nist']:.2f} × 100 = {eq['err_pct']:.2f} %\n"
-            f"• Εμφάνιση πρώτων φυσαλίδων (ONB): Q̇_ONB = {eq['q_first_bubble_w']:.1f} W  →  q̇_ONB = {eq['q_first_bubble_w']:.1f} / {self.a_heater:.4f} = {eq['q_onb_kW_m2']:.2f} kW/m²\n"
-            f"• Μετάβαση σε βρασμό υμένα: Q̇_film = {eq['q_film_boiling_w']:.1f} W  →  q̇_film = {eq['q_film_boiling_w']:.1f} / {self.a_heater:.4f} = {eq['q_film_obs_kW_m2']:.2f} kW/m²"
+        add_3stage_equation(
+            doc,
+            "• Ατμοσφαιρική πίεση:",
+            r"P_{\text{atm}} = P_{\text{barom}} \times 0.1",
+            rf"P_{{\text{{atm}}}} = \left({self.eq_data['p_barom_hpa']:.1f}\,\text{{hPa}}\right) \times 0.1\,\frac{{\text{{kPa}}}}{{\text{{hPa}}}}",
+            rf"P_{{\text{{atm}}}} = {eq['p_atm']:.2f}\,\text{{kPa}}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Απόλυτη πίεση θαλάμου:",
+            r"P_{\text{abs}} = P_{\text{gauge}} + P_{\text{atm}}",
+            rf"P_{{\text{{abs}}}} = {eq['p_gauge']:.1f}\,\text{{kPa}} + {eq['p_atm']:.2f}\,\text{{kPa}}",
+            rf"P_{{\text{{abs}}}} = {eq['p_abs']:.2f}\,\text{{kPa}}",
+        )
+        add_formatted_paragraph(
+            doc,
+            f"• Βιβλιογραφική τάση ατμών NIST (@ {eq['t_liq']:.1f} °C): P_sat,NIST = {eq['p_sat_nist']:.2f} kPa",
+        )
+        add_3stage_equation(
+            doc,
+            "• Σχετικό σφάλμα πίεσης:",
+            r"\%\text{Σφάλμα} = \frac{|P_{\text{abs}} - P_{\text{sat,NIST}}|}{P_{\text{sat,NIST}}} \times 100\%",
+            rf"\%\text{{Σφάλμα}} = \frac{{|{eq['p_abs']:.2f}\,\text{{kPa}} - {eq['p_sat_nist']:.2f}\,\text{{kPa}}|}}{{{eq['p_sat_nist']:.2f}\,\text{{kPa}}}} \times 100\%",
+            rf"\%\text{{Σφάλμα}} = {eq['err_pct']:.2f}\%",
+        )
+        add_3stage_equation(
+            doc,
+            "• Θερμική ροή εμφάνισης πρώτων φυσαλίδων (ONB):",
+            r"\dot{q}_{\text{ONB}} = \frac{\dot{Q}_{\text{ONB}}}{A_{\text{heater}}}",
+            rf"\dot{{q}}_{{\text{{ONB}}}} = \frac{{{eq['q_first_bubble_w']:.1f}\,\text{{W}}}}{{{self.a_heater:.4f}\,\text{{m}}^2}}",
+            rf"\dot{{q}}_{{\text{{ONB}}}} = {eq['q_onb_kW_m2']:.2f}\,\text{{kW/m}}^2",
+        )
+        add_3stage_equation(
+            doc,
+            "• Θερμική ροή μετάβασης σε βρασμό υμένα:",
+            r"\dot{q}_{\text{film}} = \frac{\dot{Q}_{\text{film}}}{A_{\text{heater}}}",
+            rf"\dot{{q}}_{{\text{{film}}}} = \frac{{{eq['q_film_boiling_w']:.1f}\,\text{{W}}}}{{{self.a_heater:.4f}\,\text{{m}}^2}}",
+            rf"\dot{{q}}_{{\text{{film}}}} = {eq['q_film_obs_kW_m2']:.2f}\,\text{{kW/m}}^2",
         )
 
         # 2. Προσδιορισμός Θερμικής Ροής & Συντελεστή Συναγωγής
@@ -420,16 +498,30 @@ class BoilingCondensationLab:
 
         if not self.boiling_res_df.empty:
             add_formatted_heading(doc, "2.1 Ενδεικτικός Αναλυτικός Υπολογισμός (1η Μέτρηση)", level=2)
-            add_formatted_paragraph(doc, self._format_boiling_step(self.boiling_res_df.iloc[0]))
+            self._format_boiling_step(doc, self.boiling_res_df.iloc[0])
 
         add_formatted_heading(doc, "2.2 Κρίσιμη Θερμική Ροή (CHF)", level=2)
         chf = self.chf_res
-        add_formatted_paragraph(doc, 
-            f"• Πειραματική κρίσιμη ροή: q̇_max,exp = Q̇_crit / A_heater = {chf['q_crit_watt']:.1f} W / {self.a_heater:.4f} m² = {chf['q_crit_exp_kW_m2']:.2f} kW/m²\n"
-            f"• Θεωρητική κρίσιμη ροή: q̇_max,th = C_cr · h_fg · [g · σ · ρ_v² · (ρ_l - ρ_v)]^(1/4) = "
-            f"{self.c_cr} · {p_b['h_fg']:.0f} · [{self.g:.2f} · {p_b['sigma_SI']:.5f} · {p_b['rho_v']:.2f}² · ({p_b['rho_l']:.1f} - {p_b['rho_v']:.2f})]^(1/4) = "
-            f"{chf['q_crit_th_kW_m2']:.2f} kW/m²\n"
-            f"• Σχετικό σφάλμα: %Σφάλμα = |{chf['q_crit_exp_kW_m2']:.2f} - {chf['q_crit_th_kW_m2']:.2f}| / {chf['q_crit_th_kW_m2']:.2f} × 100 = {chf['err_pct']:.2f} %"
+        add_3stage_equation(
+            doc,
+            "• Πειραματική κρίσιμη θερμική ροή:",
+            r"\dot{q}_{\max,\text{exp}} = \frac{\dot{Q}_{\text{crit}}}{A_{\text{heater}}}",
+            rf"\dot{{q}}_{{\max,\text{{exp}}}} = \frac{{{chf['q_crit_watt']:.1f}\,\text{{W}}}}{{{self.a_heater:.4f}\,\text{{m}}^2}}",
+            rf"\dot{{q}}_{{\max,\text{{exp}}}} = {chf['q_crit_exp_kW_m2']:.2f}\,\text{{kW/m}}^2",
+        )
+        add_3stage_equation(
+            doc,
+            "• Θεωρητική κρίσιμη θερμική ροή (Zuber-Kutateladze):",
+            r"\dot{q}_{\max,\text{th}} = C_{\text{cr}}\,h_{fg}\left[g\,\sigma\,\rho_v^2(\rho_l - \rho_v)\right]^{1/4}",
+            rf"\dot{{q}}_{{\max,\text{{th}}}} = {self.c_cr}\cdot\left({p_b['h_fg']:.0f}\,\text{{J/kg}}\right)\left[{self.g:.2f}\cdot {p_b['sigma_SI']:.5f}\cdot {p_b['rho_v']:.2f}^2({p_b['rho_l']:.1f}-{p_b['rho_v']:.2f})\right]^{{1/4}}",
+            rf"\dot{{q}}_{{\max,\text{{th}}}} = {chf['q_crit_th_kW_m2']:.2f}\,\text{{kW/m}}^2",
+        )
+        add_3stage_equation(
+            doc,
+            "• Σχετικό σφάλμα κρίσιμης θερμικής ροής:",
+            r"\%\text{Σφάλμα} = \frac{|\dot{q}_{\max,\text{exp}} - \dot{q}_{\max,\text{th}}|}{\dot{q}_{\max,\text{th}}} \times 100\%",
+            rf"\%\text{{Σφάλμα}} = \frac{{|{chf['q_crit_exp_kW_m2']:.2f}\,\text{{kW/m}}^2 - {chf['q_crit_th_kW_m2']:.2f}\,\text{{kW/m}}^2|}}{{{chf['q_crit_th_kW_m2']:.2f}\,\text{{kW/m}}^2}} \times 100\%",
+            rf"\%\text{{Σφάλμα}} = {chf['err_pct']:.2f}\%",
         )
 
         for fig_fn in (self.plot_boiling_curve, self.plot_htc_curve):
@@ -459,7 +551,7 @@ class BoilingCondensationLab:
         # 3. Σχέση Πίεσης και Θερμοκρασίας Κορεσμού
         add_formatted_heading(doc, "3. Σχέση Πίεσης και Θερμοκρασίας Κορεσμού (Μέρος 3)", level=1)
         if not self.sat_res_df.empty:
-            add_formatted_paragraph(doc, self._format_sat_step(self.sat_res_df.iloc[0]))
+            self._format_sat_step(doc, self.sat_res_df.iloc[0])
         fig4 = self.plot_saturation_curve()
         buf4 = io.BytesIO()
         fig4.savefig(buf4, format="png", dpi=180)
@@ -470,18 +562,55 @@ class BoilingCondensationLab:
         # 4. Συμπύκνωση & Ολικός Συντελεστής U
         add_formatted_heading(doc, "4. Συμπύκνωση στη Σπείρα Ψύξης & Ολικός Συντελεστής U (Μέρος 4)", level=1)
         c = self.cond_res
-        add_formatted_paragraph(doc, 
-            f"• Θερμική ισχύς αντίστασης: Q̇_e = {c['q_e']:.1f} W\n"
-            f"• Θερμική ισχύς νερού ψύξης: Q̇_w = ṁ_w · c_p,w · (t_out,w - t_in,w) = "
-            f"({c['m_w_kgs']:.4f} kg/s) · ({self.cp_water:.0f} J/(kg·K)) · ({c['t_out']:.1f} - {c['t_in']:.1f}) K = {c['q_w']:.2f} W\n"
-            f"• Θερμικές απώλειες προς το περιβάλλον: Q̇_L = Q̇_e - Q̇_w = {c['q_e']:.1f} - {c['q_w']:.2f} = {c['q_l']:.2f} W\n"
-            f"• Θερμοκρασία συμπύκνωσης ατμών: T_cond = (T_vapor + T_liquid)/2 = ({c['t_vap']:.1f} + {c['t_liq']:.1f})/2 = {c['t_cond']:.2f} °C\n"
-            f"• Διαφορές θερμοκρασίας άκρων: ΔT_1 = T_cond - t_in,w = {c['t_cond']:.2f} - {c['t_in']:.1f} = {c['dt1']:.2f} K,  "
-            f"ΔT_2 = T_cond - t_out,w = {c['t_cond']:.2f} - {c['t_out']:.1f} = {c['dt2']:.2f} K\n"
-            f"• Μέση Λογαριθμική Διαφορά Θερμοκρασίας: ΔT_lm = (ΔT_1 - ΔT_2) / ln(ΔT_1 / ΔT_2) = "
-            f"({c['dt1']:.2f} - {c['dt2']:.2f}) / ln({c['dt1']:.2f} / {c['dt2']:.2f}) = {c['dt_lm']:.3f} K\n"
-            f"• Ολικός συντελεστής μεταφοράς θερμότητας: U = Q̇_w / (A_coil · ΔT_lm) = "
-            f"{c['q_w']:.2f} W / ({self.a_coil:.3f} m² · {c['dt_lm']:.3f} K) = {c['u_overall']:.2f} W/(m²·K)"
+        add_formatted_paragraph(doc, f"• Θερμική ισχύς ηλεκτρικής αντίστασης: Q̇_e = {c['q_e']:.1f} W")
+        add_3stage_equation(
+            doc,
+            "• Θερμική ισχύς νερού ψύξης:",
+            r"\dot{Q}_w = \dot{m}_w \cdot c_{p,w} \cdot (t_{\text{out},w} - t_{\text{in},w})",
+            rf"\dot{{Q}}_w = \left({c['m_w_kgs']:.4f}\,\text{{kg/s}}\right) \cdot \left({self.cp_water:.0f}\,\text{{J/(kg}}\cdot\text{{K)}}\right) \cdot \left({c['t_out']:.1f} - {c['t_in']:.1f}\right)\,\text{{K}}",
+            rf"\dot{{Q}}_w = {c['q_w']:.2f}\,\text{{W}}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Θερμικές απώλειες προς το περιβάλλον:",
+            r"\dot{Q}_L = \dot{Q}_e - \dot{Q}_w",
+            rf"\dot{{Q}}_L = {c['q_e']:.1f}\,\text{{W}} - {c['q_w']:.2f}\,\text{{W}}",
+            rf"\dot{{Q}}_L = {c['q_l']:.2f}\,\text{{W}}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Θερμοκρασία συμπύκνωσης ατμών:",
+            r"T_{\text{cond}} = \frac{T_{\text{vapor}} + T_{\text{liquid}}}{2}",
+            rf"T_{{\text{{cond}}}} = \frac{{{c['t_vap']:.1f}\,^\circ\text{{C}} + {c['t_liq']:.1f}\,^\circ\text{{C}}}}{{2}}",
+            rf"T_{{\text{{cond}}}} = {c['t_cond']:.2f}\,^\circ\text{{C}}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Διαφορά θερμοκρασίας εισόδου άκρου:",
+            r"\Delta T_1 = T_{\text{cond}} - t_{\text{in},w}",
+            rf"\Delta T_1 = {c['t_cond']:.2f}\,^\circ\text{{C}} - {c['t_in']:.1f}\,^\circ\text{{C}}",
+            rf"\Delta T_1 = {c['dt1']:.2f}\,\text{{K}}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Διαφορά θερμοκρασίας εξόδου άκρου:",
+            r"\Delta T_2 = T_{\text{cond}} - t_{\text{out},w}",
+            rf"\Delta T_2 = {c['t_cond']:.2f}\,^\circ\text{{C}} - {c['t_out']:.1f}\,^\circ\text{{C}}",
+            rf"\Delta T_2 = {c['dt2']:.2f}\,\text{{K}}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Μέση Λογαριθμική Διαφορά Θερμοκρασίας (LMTD):",
+            r"\Delta T_{lm} = \frac{\Delta T_1 - \Delta T_2}{\ln(\Delta T_1 / \Delta T_2)}",
+            rf"\Delta T_{{lm}} = \frac{{{c['dt1']:.2f}\,\text{{K}} - {c['dt2']:.2f}\,\text{{K}}}}{{\ln({c['dt1']:.2f} / {c['dt2']:.2f})}}",
+            rf"\Delta T_{{lm}} = {c['dt_lm']:.3f}\,\text{{K}}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Ολικός συντελεστής μεταφοράς θερμότητας:",
+            r"U = \frac{\dot{Q}_w}{A_{\text{coil}} \cdot \Delta T_{lm}}",
+            rf"U = \frac{{{c['q_w']:.2f}\,\text{{W}}}}{{\left({self.a_coil:.3f}\,\text{{m}}^2\right) \cdot \left({c['dt_lm']:.3f}\,\text{{K}}\right)}}",
+            rf"U = {c['u_overall']:.2f}\,\text{{W/(m}}^2\cdot\text{{K)}}",
         )
 
         # 5. Συγκεντρωτικοί Πίνακες (Πρότυπο Παραρτήματος Α)
@@ -523,11 +652,11 @@ class BoilingCondensationLab:
         add_formatted_heading(doc, "Παράρτημα: Αναλυτικοί Υπολογισμοί Υπόλοιπων Μετρήσεων", level=1)
         add_formatted_heading(doc, "Α.1 Υπόλοιπες Μετρήσεις Καμπύλης Βρασμού", level=2)
         for i in range(1, len(self.boiling_res_df)):
-            add_formatted_paragraph(doc, self._format_boiling_step(self.boiling_res_df.iloc[i]))
+            self._format_boiling_step(doc, self.boiling_res_df.iloc[i])
 
         add_formatted_heading(doc, "Α.2 Υπόλοιπες Μετρήσεις Καμπύλης Κορεσμού", level=2)
         for i in range(1, len(self.sat_res_df)):
-            add_formatted_paragraph(doc, self._format_sat_step(self.sat_res_df.iloc[i]))
+            self._format_sat_step(doc, self.sat_res_df.iloc[i])
 
         out_buf = io.BytesIO()
         doc.save(out_buf)

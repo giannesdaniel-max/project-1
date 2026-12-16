@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 from docx.shared import Inches
 
+from utils.docx_equations import add_3stage_equation
 from utils.docx_helpers import (
     add_formatted_heading,
     add_formatted_paragraph,
@@ -251,59 +252,185 @@ class FluidizedBedFinalReport:
 
         return fig_main, fig_sieve
 
-    def _format_point_steps(self, r: pd.Series) -> str:
-        return (
-            f"• Πείραμα #{int(r['Α/Α'])} (Q = {r['Παροχή Q (L/h)']:.1f} L/h, h1 = {r['h1 (mm)']:.1f} mm, h2 = {r['h2 (mm)']:.1f} mm, L = {r['Ύψος L (cm)']:.2f} cm):\n"
-            f"   Q = ({r['Παροχή Q (L/h)']:.1f}·10⁻³ m³) / 3600 s = {r['Q (m³/s)']:.6e} m³/s\n"
-            f"   U₀ = Q / A = ({r['Q (m³/s)']:.6e} m³/s) / ({self.A:.6e} m²) = {r['U₀ (m/s)']:.6f} m/s\n"
-            f"   Δh = |h1 - h2| = |{r['h1 (mm)']:.1f} - {r['h2 (mm)']:.1f}| = {r['Δh (mm)']:.1f} mm = {r['Δh (mm)']/1000.0:.4f} m\n"
-            f"   ΔP_πειρ = Δh · ρ_man,eff · g = ({r['Δh (mm)']/1000.0:.4f} m) · ({self.rho_man_eff:.1f} kg/m³) · ({self.g:.2f} m/s²) = {r['ΔP_πειρ (Pa)']:.2f} Pa\n"
-            f"   ε = 1 - m_s / (ρ_s · A · L) = 1 - ({self.m_s:.4f} kg) / ({self.rho_s:.1f} kg/m³ · {self.A:.6e} m² · {r['Ύψος L (cm)']/100.0:.4f} m) = {r['Πορώδες ε (-)']:.4f} ({r['Καθεστώς']})"
+    def _format_point_steps(self, doc, r: pd.Series) -> None:
+        add_formatted_paragraph(
+            doc,
+            f"• Πείραμα #{int(r['Α/Α'])} (Q = {r['Παροχή Q (L/h)']:.1f} L/h, h1 = {r['h1 (mm)']:.1f} mm, h2 = {r['h2 (mm)']:.1f} mm, L = {r['Ύψος L (cm)']:.2f} cm, {r['Καθεστώς']}):",
+            bold=True,
+        )
+        add_3stage_equation(
+            doc,
+            "  Ογκομετρική παροχή (SI):",
+            r"Q = \frac{Q_{\text{L/h}} \cdot 10^{-3}}{3600}",
+            rf"Q = \frac{{{r['Παροχή Q (L/h)']:.1f}\,\text{{L/h}} \cdot 10^{{-3}}\,\text{{m}}^3/\text{{L}}}}{{3600\,\text{{s/h}}}}",
+            rf"Q = {r['Q (m³/s)']:.6e}\,\text{{m}}^3/\text{{s}}",
+        )
+        add_3stage_equation(
+            doc,
+            "  Επιφανειακή ταχύτητα:",
+            r"U_0 = \frac{Q}{A}",
+            rf"U_0 = \frac{{{r['Q (m³/s)']:.6e}\,\text{{m}}^3/\text{{s}}}}{{{self.A:.6e}\,\text{{m}}^2}}",
+            rf"U_0 = {r['U₀ (m/s)']:.6f}\,\text{{m/s}}",
+        )
+        add_3stage_equation(
+            doc,
+            "  Υψομετρική διαφορά μανομέτρου:",
+            r"\Delta h = |h_1 - h_2|",
+            rf"\Delta h = |{r['h1 (mm)']:.1f}\,\text{{mm}} - {r['h2 (mm)']:.1f}\,\text{{mm}}|",
+            rf"\Delta h = {r['Δh (mm)']:.1f}\,\text{{mm}} = {r['Δh (mm)']/1000.0:.4f}\,\text{{m}}",
+        )
+        add_3stage_equation(
+            doc,
+            "  Πειραματική πτώση πίεσης:",
+            r"\Delta P_{\text{πειρ}} = \Delta h \cdot \rho_{\text{man,eff}} \cdot g",
+            rf"\Delta P_{{\text{{πειρ}}}} = \left({r['Δh (mm)']/1000.0:.4f}\,\text{{m}}\right) \cdot \left({self.rho_man_eff:.1f}\,\text{{kg/m}}^3\right) \cdot \left({self.g:.2f}\,\text{{m/s}}^2\right)",
+            rf"\Delta P_{{\text{{πειρ}}}} = {r['ΔP_πειρ (Pa)']:.2f}\,\text{{Pa}}",
+        )
+        add_3stage_equation(
+            doc,
+            "  Πορώδες κλίνης:",
+            r"\varepsilon = 1 - \frac{m_s}{\rho_s \cdot A \cdot L}",
+            rf"\varepsilon = 1 - \frac{{{self.m_s:.4f}\,\text{{kg}}}}{{\left({self.rho_s:.1f}\,\text{{kg/m}}^3\right) \cdot \left({self.A:.6e}\,\text{{m}}^2\right) \cdot \left({r['Ύψος L (cm)']/100.0:.4f}\,\text{{m}}\right)}}",
+            rf"\varepsilon = {r['Πορώδες ε (-)']:.4f}",
         )
 
-    def _format_full_derivations(self) -> str:
+    def _format_full_derivations(self, doc) -> None:
         s = self.summary
+        if not s or self.results_df.empty:
+            return
         r0 = self.results_df.iloc[0]
 
         if not self.sieve_df.empty:
-            terms = [f"({row['Κλάσμα Μάζας x_i (-)']:.4f}/{row['Άνοιγμα Κοσκίνου (mm)']:.3f})" for _, row in self.sieve_df.iterrows()]
-            sieve_str = (
-                f"i. Μέση διάμετρος σωματιδίων Sauter (d_pm):\n"
-                f"   d_pm = 1 / Σ(x_i / d_pi) = 1 / [{' + '.join(terms)}] = {s['d_pm_mm']:.3f} mm = {s['d_pm_m']:.6f} m\n\n"
+            terms = [rf"\frac{{{row['Κλάσμα Μάζας x_i (-)']:.4f}}}{{{row['Άνοιγμα Κοσκίνου (mm)']:.3f}}}" for _, row in self.sieve_df.iterrows()]
+            add_3stage_equation(
+                doc,
+                "i. Μέση διάμετρος σωματιδίων Sauter (d_pm):",
+                r"d_{pm} = \frac{1}{\sum (x_i / d_{p,i})}",
+                rf"d_{{pm}} = \frac{{1}}{{{' + '.join(terms)}}}\,\text{{mm}}",
+                rf"d_{{pm}} = {s['d_pm_mm']:.3f}\,\text{{mm}} = {s['d_pm_m']:.6f}\,\text{{m}}",
             )
         else:
-            sieve_str = (
-                f"i. Μέση διάμετρος σωματιδίων (d_pm):\n"
-                f"   d_pm = {s['d_pm_mm']:.3f} mm = {s['d_pm_m']:.6f} m\n\n"
+            add_formatted_paragraph(
+                doc,
+                f"i. Μέση διάμετρος σωματιδίων: d_pm = {s['d_pm_mm']:.3f} mm = {s['d_pm_m']:.6f} m",
             )
 
-        return (
-            sieve_str +
-            f"ii. Διατομή στήλης (A), αρχικό πορώδες (ε₀) και θεωρητική πτώση πίεσης (ΔP_th):\n"
-            f"   A = π · D² / 4 = π · ({self.D:.4f} m)² / 4 = {self.A:.6e} m²\n"
-            f"   ε₀ = 1 - m_s / (ρ_s · A · L₀) = 1 - ({self.m_s:.4f} kg) / ({self.rho_s:.1f} kg/m³ · {self.A:.6e} m² · {self.L0:.4f} m) = {s['eps0']:.4f}\n"
-            f"   ΔP_th = L₀ · (1 - ε₀) · (ρ_s - ρ_f) · g = ({self.L0:.4f} m) · (1 - {s['eps0']:.4f}) · ({self.rho_s:.1f} - {self.rho_f:.1f} kg/m³) · ({self.g:.2f} m/s²) = {s['dP_th']:.2f} Pa\n\n"
-            f"iii. Αντιπροσωπευτικός υπολογισμός πειραματικού σημείου (#1):\n"
-            f"{self._format_point_steps(r0)}\n\n"
-            f"iv. Πειραματική ελάχιστη ταχύτητα ρευστοποίησης (U_mf,exp):\n"
-            f"   Μέση πτώση πίεσης πλατό: ΔP_plateau = {s['dP_plateau_exp']:.2f} Pa\n"
-            f"   Κλίση ευθείας σταθερής κλίνης (ΔP = k · U₀): k = {s['slope_fixed']:.1f} Pa·s/m\n"
-            f"   U_mf,exp = ΔP_plateau / k = ({s['dP_plateau_exp']:.2f} Pa) / ({s['slope_fixed']:.1f} Pa·s/m) = {s['U_mf_exp']:.6f} m/s\n\n"
-            f"v. Θεωρητική U_mf μέσω εξίσωσης Ergun:\n"
-            f"   Ar = [d_pm³ · ρ_f · (ρ_s - ρ_f) · g] / μ_f² = [({s['d_pm_m']:.6f} m)³ · ({self.rho_f:.1f}) · ({self.rho_s:.1f} - {self.rho_f:.1f}) · ({self.g:.2f})] / ({self.mu_f:.4e} Pa·s)² = {s['Ar']:.2f}\n"
-            f"   Συντελεστές Ergun (ε_mf ≈ ε₀ = {s['eps0']:.4f}, φ_s = {self.phi_s:.2f}):\n"
-            f"   A_erg = 1.75 / (φ_s · ε₀³) = 1.75 / ({self.phi_s:.2f} · {s['eps0']:.4f}³) = {s['A_erg']:.3f}\n"
-            f"   B_erg = 150 · (1 - ε₀) / (φ_s² · ε₀³) = 150 · (1 - {s['eps0']:.4f}) / ({self.phi_s:.2f}² · {s['eps0']:.4f}³) = {s['B_erg']:.2f}\n"
-            f"   {s['A_erg']:.3f} · Re_mf² + {s['B_erg']:.2f} · Re_mf - {s['Ar']:.2f} = 0  →  Re_mf,Ergun = {s['Re_mf_ergun']:.4f}\n"
-            f"   U_mf,Ergun = (Re_mf,Ergun · μ_f) / (d_pm · ρ_f) = ({s['Re_mf_ergun']:.4f} · {self.mu_f:.4e} Pa·s) / ({s['d_pm_m']:.6f} m · {self.rho_f:.1f} kg/m³) = {s['U_mf_ergun']:.6f} m/s\n"
-            f"   Σχετική απόκλιση = |{s['U_mf_exp']:.6f} - {s['U_mf_ergun']:.6f}| / {s['U_mf_ergun']:.6f} · 100% = {s['Umf_err_ergun_pct']:.2f}%\n\n"
-            f"vi. Θεωρητική U_mf μέσω συσχέτισης Wen & Yu:\n"
-            f"   Re_mf,WY = √(33.7² + 0.0408 · Ar) - 33.7 = √(1135.69 + 0.0408 · {s['Ar']:.2f}) - 33.7 = {s['Re_mf_wy']:.4f}\n"
-            f"   U_mf,WY = (Re_mf,WY · μ_f) / (d_pm · ρ_f) = ({s['Re_mf_wy']:.4f} · {self.mu_f:.4e} Pa·s) / ({s['d_pm_m']:.6f} m · {self.rho_f:.1f} kg/m³) = {s['U_mf_wy']:.6f} m/s\n\n"
-            f"vii. Κριτήριο ποιότητας ρευστοποίησης Romero & Johanson:\n"
-            f"   Fr_mf = U_mf,exp² / (g · d_pm) = ({s['U_mf_exp']:.6f} m/s)² / ({self.g:.2f} m/s² · {s['d_pm_m']:.6f} m) = {s['Fr_mf']:.5f}\n"
-            f"   Re_mf,exp = (d_pm · U_mf,exp · ρ_f) / μ_f = ({s['d_pm_m']:.6f} · {s['U_mf_exp']:.6f} · {self.rho_f:.1f}) / ({self.mu_f:.4e}) = {s['Re_mf_exp']:.4f}\n"
-            f"   K_RJ = Fr_mf · Re_mf,exp · [(ρ_s - ρ_f) / ρ_f] · (L₀ / D) = {s['Fr_mf']:.5f} · {s['Re_mf_exp']:.4f} · [({self.rho_s:.1f} - {self.rho_f:.1f}) / {self.rho_f:.1f}] · ({self.L0:.4f} / {self.D:.4f}) = {s['K_rj']:.3f}  →  {s['fluid_type']}"
+        add_formatted_paragraph(doc, "ii. Διατομή στήλης (A), αρχικό πορώδες (ε₀) και θεωρητική πτώση πίεσης (ΔP_th):", bold=True)
+        add_3stage_equation(
+            doc,
+            "• Διατομή στήλης:",
+            r"A = \frac{\pi D^2}{4}",
+            rf"A = \frac{{\pi \cdot \left({self.D:.4f}\,\text{{m}}\right)^2}}{{4}}",
+            rf"A = {self.A:.6e}\,\text{{m}}^2",
+        )
+        add_3stage_equation(
+            doc,
+            "• Αρχικό πορώδες κλίνης:",
+            r"\varepsilon_0 = 1 - \frac{m_s}{\rho_s \cdot A \cdot L_0}",
+            rf"\varepsilon_0 = 1 - \frac{{{self.m_s:.4f}\,\text{{kg}}}}{{\left({self.rho_s:.1f}\,\text{{kg/m}}^3\right) \cdot \left({self.A:.6e}\,\text{{m}}^2\right) \cdot \left({self.L0:.4f}\,\text{{m}}\right)}}",
+            rf"\varepsilon_0 = {s['eps0']:.4f}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Θεωρητική πτώση πίεσης ρευστοποίησης:",
+            r"\Delta P_{\text{th}} = L_0 (1 - \varepsilon_0)(\rho_s - \rho_f) g",
+            rf"\Delta P_{{\text{{th}}}} = \left({self.L0:.4f}\,\text{{m}}\right)(1 - {s['eps0']:.4f})\left({self.rho_s:.1f} - {self.rho_f:.1f}\,\text{{kg/m}}^3\right)\left({self.g:.2f}\,\text{{m/s}}^2\right)",
+            rf"\Delta P_{{\text{{th}}}} = {s['dP_th']:.2f}\,\text{{Pa}}",
+        )
+
+        add_formatted_paragraph(doc, "iii. Αντιπροσωπευτικός υπολογισμός πειραματικού σημείου (#1):", bold=True)
+        self._format_point_steps(doc, r0)
+
+        add_formatted_paragraph(doc, "iv. Πειραματική ελάχιστη ταχύτητα ρευστοποίησης (U_mf,exp):", bold=True)
+        add_3stage_equation(
+            doc,
+            f"• Μέση πτώση πίεσης πλατό ΔP_plateau = {s['dP_plateau_exp']:.2f} Pa, κλίση σταθερής κλίνης k = {s['slope_fixed']:.1f} Pa·s/m:",
+            r"U_{mf,\text{exp}} = \frac{\Delta P_{\text{plateau}}}{k}",
+            rf"U_{{mf,\text{{exp}}}} = \frac{{{s['dP_plateau_exp']:.2f}\,\text{{Pa}}}}{{{s['slope_fixed']:.1f}\,\text{{Pa}}\cdot\text{{s/m}}}}",
+            rf"U_{{mf,\text{{exp}}}} = {s['U_mf_exp']:.6f}\,\text{{m/s}}",
+        )
+
+        add_formatted_paragraph(doc, "v. Θεωρητική U_mf μέσω εξίσωσης Ergun:", bold=True)
+        add_3stage_equation(
+            doc,
+            "• Αριθμός Αρχιμήδη (Ar):",
+            r"\text{Ar} = \frac{d_{pm}^3 \cdot \rho_f \cdot (\rho_s - \rho_f) \cdot g}{\mu_f^2}",
+            rf"\text{{Ar}} = \frac{{\left({s['d_pm_m']:.6f}\,\text{{m}}\right)^3 \cdot \left({self.rho_f:.1f}\,\text{{kg/m}}^3\right) \cdot \left({self.rho_s:.1f} - {self.rho_f:.1f}\,\text{{kg/m}}^3\right) \cdot \left({self.g:.2f}\,\text{{m/s}}^2\right)}}{{\left({self.mu_f:.4e}\,\text{{Pa}}\cdot\text{{s}}\right)^2}}",
+            rf"\text{{Ar}} = {s['Ar']:.2f}",
+        )
+        add_3stage_equation(
+            doc,
+            f"• Συντελεστής A_erg (ε_mf ≈ ε₀ = {s['eps0']:.4f}, φ_s = {self.phi_s:.2f}):",
+            r"A_{\text{erg}} = \frac{1.75}{\phi_s \cdot \varepsilon_0^3}",
+            rf"A_{{\text{{erg}}}} = \frac{{1.75}}{{{self.phi_s:.2f} \cdot {s['eps0']:.4f}^3}}",
+            rf"A_{{\text{{erg}}}} = {s['A_erg']:.3f}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Συντελεστής B_erg:",
+            r"B_{\text{erg}} = \frac{150(1 - \varepsilon_0)}{\phi_s^2 \cdot \varepsilon_0^3}",
+            rf"B_{{\text{{erg}}}} = \frac{{150(1 - {s['eps0']:.4f})}}{{{self.phi_s:.2f}^2 \cdot {s['eps0']:.4f}^3}}",
+            rf"B_{{\text{{erg}}}} = {s['B_erg']:.2f}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Επίλυση εξίσωσης Ergun για Re_mf:",
+            r"A_{\text{erg}}\,\text{Re}_{mf}^2 + B_{\text{erg}}\,\text{Re}_{mf} - \text{Ar} = 0",
+            rf"{s['A_erg']:.3f}\,\text{{Re}}_{{mf}}^2 + {s['B_erg']:.2f}\,\text{{Re}}_{{mf}} - {s['Ar']:.2f} = 0",
+            rf"\text{{Re}}_{{mf,\text{{Ergun}}}} = {s['Re_mf_ergun']:.4f}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Θεωρητική ταχύτητα U_mf,Ergun:",
+            r"U_{mf,\text{Ergun}} = \frac{\text{Re}_{mf,\text{Ergun}} \cdot \mu_f}{d_{pm} \cdot \rho_f}",
+            rf"U_{{mf,\text{{Ergun}}}} = \frac{{{s['Re_mf_ergun']:.4f} \cdot \left({self.mu_f:.4e}\,\text{{Pa}}\cdot\text{{s}}\right)}}{{\left({s['d_pm_m']:.6f}\,\text{{m}}\right) \cdot \left({self.rho_f:.1f}\,\text{{kg/m}}^3\right)}}",
+            rf"U_{{mf,\text{{Ergun}}}} = {s['U_mf_ergun']:.6f}\,\text{{m/s}}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Σχετική απόκλιση Ergun:",
+            r"\%\text{Απόκλιση} = \frac{|U_{mf,\text{exp}} - U_{mf,\text{Ergun}}|}{U_{mf,\text{Ergun}}} \times 100\%",
+            rf"\%\text{{Απόκλιση}} = \frac{{|{s['U_mf_exp']:.6f} - {s['U_mf_ergun']:.6f}|}}{{{s['U_mf_ergun']:.6f}}} \times 100\%",
+            rf"\%\text{{Απόκλιση}} = {s['Umf_err_ergun_pct']:.2f}\%",
+        )
+
+        add_formatted_paragraph(doc, "vi. Θεωρητική U_mf μέσω συσχέτισης Wen & Yu:", bold=True)
+        add_3stage_equation(
+            doc,
+            "• Αριθμός Reynolds Wen & Yu:",
+            r"\text{Re}_{mf,\text{WY}} = \sqrt{33.7^2 + 0.0408\,\text{Ar}} - 33.7",
+            rf"\text{{Re}}_{{mf,\text{{WY}}}} = \sqrt{{1135.69 + 0.0408 \cdot {s['Ar']:.2f}}} - 33.7",
+            rf"\text{{Re}}_{{mf,\text{{WY}}}} = {s['Re_mf_wy']:.4f}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Θεωρητική ταχύτητα U_mf,WY:",
+            r"U_{mf,\text{WY}} = \frac{\text{Re}_{mf,\text{WY}} \cdot \mu_f}{d_{pm} \cdot \rho_f}",
+            rf"U_{{mf,\text{{WY}}}} = \frac{{{s['Re_mf_wy']:.4f} \cdot \left({self.mu_f:.4e}\,\text{{Pa}}\cdot\text{{s}}\right)}}{{\left({s['d_pm_m']:.6f}\,\text{{m}}\right) \cdot \left({self.rho_f:.1f}\,\text{{kg/m}}^3\right)}}",
+            rf"U_{{mf,\text{{WY}}}} = {s['U_mf_wy']:.6f}\,\text{{m/s}}",
+        )
+
+        add_formatted_paragraph(doc, "vii. Κριτήριο ποιότητας ρευστοποίησης Romero & Johanson:", bold=True)
+        add_3stage_equation(
+            doc,
+            "• Αριθμός Froude (Fr_mf):",
+            r"\text{Fr}_{mf} = \frac{U_{mf,\text{exp}}^2}{g \cdot d_{pm}}",
+            rf"\text{{Fr}}_{{mf}} = \frac{{\left({s['U_mf_exp']:.6f}\,\text{{m/s}}\right)^2}}{{\left({self.g:.2f}\,\text{{m/s}}^2\right) \cdot \left({s['d_pm_m']:.6f}\,\text{{m}}\right)}}",
+            rf"\text{{Fr}}_{{mf}} = {s['Fr_mf']:.5f}",
+        )
+        add_3stage_equation(
+            doc,
+            "• Πειραματικός Reynolds (Re_mf,exp):",
+            r"\text{Re}_{mf,\text{exp}} = \frac{d_{pm} \cdot U_{mf,\text{exp}} \cdot \rho_f}{\mu_f}",
+            rf"\text{{Re}}_{{mf,\text{{exp}}}} = \frac{{\left({s['d_pm_m']:.6f}\,\text{{m}}\right) \cdot \left({s['U_mf_exp']:.6f}\,\text{{m/s}}\right) \cdot \left({self.rho_f:.1f}\,\text{{kg/m}}^3\right)}}{{{self.mu_f:.4e}\,\text{{Pa}}\cdot\text{{s}}}}",
+            rf"\text{{Re}}_{{mf,\text{{exp}}}} = {s['Re_mf_exp']:.4f}",
+        )
+        add_3stage_equation(
+            doc,
+            f"• Κριτήριο Romero & Johanson ({s['fluid_type']}):",
+            r"K_{RJ} = \text{Fr}_{mf} \cdot \text{Re}_{mf,\text{exp}} \cdot \frac{\rho_s - \rho_f}{\rho_f} \cdot \frac{L_0}{D}",
+            rf"K_{{RJ}} = {s['Fr_mf']:.5f} \cdot {s['Re_mf_exp']:.4f} \cdot \frac{{{self.rho_s:.1f} - {self.rho_f:.1f}}}{{{self.rho_f:.1f}}} \cdot \frac{{{self.L0:.4f}}}{{{self.D:.4f}}}",
+            rf"K_{{RJ}} = {s['K_rj']:.3f}",
         )
 
     def generate_docx(self) -> io.BytesIO:
@@ -328,7 +455,7 @@ class FluidizedBedFinalReport:
 
         # 2. Αναλυτικοί Υπολογισμοί
         add_formatted_heading(doc, "2. Αναλυτικοί Υπολογισμοί", level=1)
-        add_formatted_paragraph(doc, self._format_full_derivations())
+        self._format_full_derivations(doc)
 
         # 3. Διαγράμματα
         add_formatted_heading(doc, "3. Διαγράμματα", level=1)
@@ -363,7 +490,7 @@ class FluidizedBedFinalReport:
         doc.add_page_break()
         add_formatted_heading(doc, "Παράρτημα: Αναλυτικοί Υπολογισμοί Υπολοίπων Μετρήσεων Παροχής", level=1)
         for _, r in self.results_df.iloc[1:].iterrows():
-            add_formatted_paragraph(doc, self._format_point_steps(r))
+            self._format_point_steps(doc, r)
 
         out_buf = io.BytesIO()
         doc.save(out_buf)
