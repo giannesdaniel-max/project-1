@@ -17,7 +17,7 @@ from utils.docx_helpers import (
     add_styled_table,
     create_lab_document,
 )
-from utils.security import validate_dataframe_bounds
+from utils.security import enforce_dataframe_row_limit, validate_dataframe_bounds
 
 
 def get_air_properties(t_celsius: float, p_atm_pa: float) -> dict[str, float]:
@@ -171,6 +171,17 @@ class Lab6FluidPumps:
         self.mu_oil_pas = float(mu_oil_pas)
         self.rho_oil = float(rho_oil)
         self.g = float(g)
+
+        for df, name in (
+            (self.calib_df, "Σταθμός Α - Βαθμονόμηση"),
+            (self.losses_df, "Σταθμός Α - Απώλειες"),
+            (self.pump1_df, "Σταθμός Β - Αντλία 1"),
+            (self.parallel_df, "Σταθμός Β - Παράλληλα"),
+            (self.series_df, "Σταθμός Β - Σε Σειρά"),
+            (self.diaphragm_df, "Σταθμός Γ - Διαφραγματική"),
+            (self.gear_df, "Σταθμός Γ - Γραναζωτή"),
+        ):
+            enforce_dataframe_row_limit(df, table_name=name)
 
         self.air_props = get_air_properties(self.t_amb_c, self.p_atm_pa)
         self.pv_water_pa = get_water_vapor_pressure(self.t_amb_c)

@@ -59,6 +59,9 @@ def _render_fig(fig) -> None:
         plt.close(fig)
 
 
+_CALC_ERRORS = (ValueError, KeyError, TypeError, ZeroDivisionError)
+
+
 def render():
     st.header("Άσκηση 3: Ρευστοστερεά Κλίνη")
 
@@ -85,22 +88,22 @@ def render():
 
     with st.expander("1. Σταθερές Συσκευής, Στερεών & Ρευστού", expanded=True):
         c1, c2, c3, c4 = st.columns(4)
-        D_cm = c1.number_input("Διάμετρος στήλης D (cm)", value=5.0, min_value=0.1, step=0.1)
-        L0_cm = c2.number_input("Αρχικό ύψος κλίνης L₀ (cm)", min_value=0.0, step=0.1, key="l3_L0_cm")
-        m_s_g = c3.number_input("Μάζα στερεών mₛ (g)", min_value=0.0, step=10.0, key="l3_m_s_g")
-        rho_s = c4.number_input("Πυκνότητα στερεών ρₛ (kg/m³)", value=2500.0, min_value=100.0, step=50.0)
+        D_cm = c1.number_input("Διάμετρος στήλης D (cm)", value=5.0, min_value=0.1, max_value=100.0, step=0.1)
+        L0_cm = c2.number_input("Αρχικό ύψος κλίνης L₀ (cm)", min_value=0.0, max_value=300.0, step=0.1, key="l3_L0_cm")
+        m_s_g = c3.number_input("Μάζα στερεών mₛ (g)", min_value=0.0, max_value=100000.0, step=10.0, key="l3_m_s_g")
+        rho_s = c4.number_input("Πυκνότητα στερεών ρₛ (kg/m³)", value=2500.0, min_value=100.0, max_value=25000.0, step=50.0)
 
         c5, c6, c7, c8 = st.columns(4)
         phi_s = c5.number_input("Σφαιρικότητα φₛ (-)", value=1.0, min_value=0.1, max_value=1.0, step=0.05)
-        rho_f = c6.number_input("Πυκνότητα ρευστού ρf (kg/m³)", value=998.2, min_value=0.1, step=1.0)
-        mu_f_mPas = c7.number_input("Ιξώδες ρευστού μf (mPa·s)", value=1.002, min_value=0.001, step=0.05, format="%.3f")
-        rho_man = c8.number_input("Πυκνότητα μανομέτρου ρₘₐₙ (kg/m³)", value=13600.0, min_value=100.0, step=100.0)
+        rho_f = c6.number_input("Πυκνότητα ρευστού ρf (kg/m³)", value=998.2, min_value=0.1, max_value=20000.0, step=1.0)
+        mu_f_mPas = c7.number_input("Ιξώδες ρευστού μf (mPa·s)", value=1.002, min_value=0.001, max_value=100000.0, step=0.05, format="%.3f")
+        rho_man = c8.number_input("Πυκνότητα μανομέτρου ρₘₐₙ (kg/m³)", value=13600.0, min_value=100.0, max_value=30000.0, step=100.0)
 
         c9, c10 = st.columns([2, 2])
         submerged_man = c9.checkbox("Υποβρύχιο διαφορικό μανόμετρο (χρήση ρₘₐₙ - ρf)", value=True)
         dp_override_mm = c10.number_input(
             "Απευθείας dₚₘ (mm) [0 = υπολογισμός από κοσκίνιση]",
-            value=0.0, min_value=0.0, step=0.05, format="%.3f",
+            value=0.0, min_value=0.0, max_value=100.0, step=0.05, format="%.3f",
         )
 
     col_sieve, col_meas = st.columns([1, 2])
@@ -134,18 +137,23 @@ def render():
             "rho_man": rho_man, "submerged_man": submerged_man,
             "dp_override_mm": dp_override_mm, "g": 9.81,
         }
-        report = FluidizedBedFinalReport(constants, edited_sieve, edited_meas)
-        res_df = report.calculate()
-        if res_df.empty:
+        try:
+            report = FluidizedBedFinalReport(constants, edited_sieve, edited_meas)
+            res_df = report.calculate()
+            if res_df.empty:
+                st.session_state.lab3_out = None
+            else:
+                st.session_state.lab3_out = {
+                    "report": report,
+                    "res_df": res_df,
+                    "sieve_df": report.sieve_df,
+                    "summary": report.summary,
+                    "docx_bytes": report.generate_docx().getvalue(),
+                }
+        except _CALC_ERRORS as exc:
             st.session_state.lab3_out = None
-        else:
-            st.session_state.lab3_out = {
-                "report": report,
-                "res_df": res_df,
-                "sieve_df": report.sieve_df,
-                "summary": report.summary,
-                "docx_bytes": report.generate_docx().getvalue(),
-            }
+            st.error(f"Σφάλμα κατά την επεξεργασία των δεδομένων: {exc}")
+            return None
 
     if st.session_state.lab3_out is None:
         st.info("Εισάγετε τις πειραματικές σας μετρήσεις στους παραπάνω πίνακες για να εκτελεστούν οι υπολογισμοί.")

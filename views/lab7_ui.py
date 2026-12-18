@@ -43,6 +43,27 @@ def _render_fig(fig) -> None:
         plt.close(fig)
 
 
+def measurement_step_latex(rep: HeatTransferFinalReport, r: pd.Series) -> list[str]:
+    """On-screen steps i–vii. The Word export keeps its own equation writer."""
+    return [
+        r"\text{i. } \dot{Q} = \frac{V^2}{R} = " + f"{r['Q (W)']:.3f}" + r"\text{ W}",
+        r"\text{ii. } \Phi = \frac{\dot{Q}}{A} = " + f"{r['Φ (W/m²)']:.3f}" + r"\text{ W/m}^2 \quad (A = " + f"{rep.A:.6f}" + r"\text{ m}^2)",
+        r"\text{iii. } T_s - T_a = " + f"{r['Ts - Ta (°C)']:.1f}" + r"\;^\circ\text{C}",
+        r"\text{iv. } u = 74.294\sqrt{\frac{(T_a + 273.15)\Delta P}{p}} = " + f"{r['U (m/s)']:.3f}" + r"\text{ m/s}",
+        r"\text{v. } N_{Re} = \frac{u D}{\nu} = " + f"{r['N_Re']:.0f}",
+        r"\text{vi. } h_{\pi\epsilon\iota\rho} = \frac{\dot{Q}}{A(T_s - T_a)} = " + f"{r['h_πειρ (W/m² °C)']:.3f}" + r"\text{ W/(m}^2\cdot^\circ\text{C)}",
+        r"\text{vii. } h_{\theta\epsilon\omega\rho} = \frac{N_{Nu} k}{D} = " + f"{r['h_θεωρ (W/m² °C)']:.3f}" + r"\text{ W/(m}^2\cdot^\circ\text{C)} \quad (N_{Nu} = " + f"{r['N_Nu']:.3f})",
+    ]
+
+
+def _show_measurement_steps(rep: HeatTransferFinalReport, r: pd.Series) -> None:
+    for expr in measurement_step_latex(rep, r):
+        st.latex(expr)
+
+
+_CALC_ERRORS = (ValueError, KeyError, TypeError, ZeroDivisionError)
+
+
 def render():
     st.header("Άσκηση 7: Συντελεστής Μεταφοράς Θερμότητας")
 
@@ -60,11 +81,11 @@ def render():
 
     with st.expander("1. Σταθερές Διάταξης", expanded=True):
         c1, c2, c3, c4, c5 = st.columns(5)
-        D_mm = c1.number_input("Διάμετρος κυλίνδρου D (mm)", value=15.8, min_value=0.1, step=0.1)
-        L_mm = c2.number_input("Μήκος κυλίνδρου L (mm)", value=62.5, min_value=0.1, step=0.1)
-        R_ohm = c3.number_input("Αντίσταση R (Ω)", value=66.0, min_value=0.1, step=0.5)
-        p_amb = c4.number_input("Πίεση περιβάλλοντος p (Pa)", value=101325.0, min_value=50000.0, step=100.0)
-        rep_meas_num = c5.number_input("Αντιπροσωπευτικό πείραμα (#)", value=1, min_value=1, step=1)
+        D_mm = c1.number_input("Διάμετρος κυλίνδρου D (mm)", value=15.8, min_value=0.1, max_value=500.0, step=0.1)
+        L_mm = c2.number_input("Μήκος κυλίνδρου L (mm)", value=62.5, min_value=0.1, max_value=2000.0, step=0.1)
+        R_ohm = c3.number_input("Αντίσταση R (Ω)", value=66.0, min_value=0.1, max_value=100000.0, step=0.5)
+        p_amb = c4.number_input("Πίεση περιβάλλοντος p (Pa)", value=101325.0, min_value=50000.0, max_value=500000.0, step=100.0)
+        rep_meas_num = c5.number_input("Αντιπροσωπευτικό πείραμα (#)", value=1, min_value=1, max_value=50, step=1)
 
     st.subheader("2. Πειραματικές Μετρήσεις")
     st.caption(
@@ -99,18 +120,22 @@ def render():
             "D_mm": D_mm, "L_mm": L_mm, "R_ohm": R_ohm,
             "p_amb": p_amb, "rep_meas_num": rep_meas_num,
         }
-        rep7 = HeatTransferFinalReport(constants7, edited_lab7)
-        res7_df = rep7.calculate()
-
-        if res7_df.empty:
+        try:
+            rep7 = HeatTransferFinalReport(constants7, edited_lab7)
+            res7_df = rep7.calculate()
+            if res7_df.empty:
+                st.session_state.lab7_out = None
+            else:
+                st.session_state.lab7_out = {
+                    "report": rep7,
+                    "res_df": res7_df,
+                    "summary": rep7.summary,
+                    "docx_bytes": rep7.generate_docx().getvalue(),
+                }
+        except _CALC_ERRORS as exc:
             st.session_state.lab7_out = None
-        else:
-            st.session_state.lab7_out = {
-                "report": rep7,
-                "res_df": res7_df,
-                "summary": rep7.summary,
-                "docx_bytes": rep7.generate_docx().getvalue(),
-            }
+            st.error(f"Σφάλμα κατά την επεξεργασία των δεδομένων: {exc}")
+            return None
 
     if st.session_state.lab7_out is None:
         st.info("Εισάγετε τις πειραματικές σας μετρήσεις στους παραπάνω πίνακες για να εκτελεστούν οι υπολογισμοί.")
@@ -143,13 +168,7 @@ def render():
     with tab1:
         r_rep = res7_df[res7_df["Αριθμός πειράματος"] == rep7.rep_idx].iloc[0]
         st.write(f"#### Αντιπροσωπευτικό Πείραμα #{rep7.rep_idx} ({r_rep['Σειρά Πειράματος']})")
-        st.latex(r"\text{i. } \dot{Q} = \frac{V^2}{R} = " + f"{r_rep['Q (W)']:.3f}" + r"\text{ W}")
-        st.latex(r"\text{ii. } \Phi = \frac{\dot{Q}}{A} = " + f"{r_rep['Φ (W/m²)']:.3f}" + r"\text{ W/m}^2 \quad (A = " + f"{rep7.A:.6f}" + r"\text{ m}^2)")
-        st.latex(r"\text{iii. } T_s - T_a = " + f"{r_rep['Ts - Ta (°C)']:.1f}" + r"\;^\circ\text{C}")
-        st.latex(r"\text{iv. } u = 74.294\sqrt{\frac{(T_a + 273.15)\Delta P}{p}} = " + f"{r_rep['U (m/s)']:.3f}" + r"\text{ m/s}")
-        st.latex(r"\text{v. } N_{Re} = \frac{u D}{\nu} = " + f"{r_rep['N_Re']:.0f}")
-        st.latex(r"\text{vi. } h_{\pi\epsilon\iota\rho} = \frac{\dot{Q}}{A(T_s - T_a)} = " + f"{r_rep['h_πειρ (W/m² °C)']:.3f}" + r"\text{ W/(m}^2\cdot^\circ\text{C)}")
-        st.latex(r"\text{vii. } h_{\theta\epsilon\omega\rho} = \frac{N_{Nu} k}{D} = " + f"{r_rep['h_θεωρ (W/m² °C)']:.3f}" + r"\text{ W/(m}^2\cdot^\circ\text{C)} \quad (N_{Nu} = " + f"{r_rep['N_Nu']:.3f})")
+        _show_measurement_steps(rep7, r_rep)
 
     with tab2:
         fig1, fig2 = rep7.generate_plots()
@@ -166,7 +185,7 @@ def render():
     with tab4:
         for _, r in res7_df[res7_df["Αριθμός πειράματος"] != rep7.rep_idx].iterrows():
             with st.expander(f"Πείραμα #{int(r['Αριθμός πειράματος'])} ({r['Σειρά Πειράματος']})"):
-                st.code(rep7._format_measurement_steps(r), language="text")
+                _show_measurement_steps(rep7, r)
 
     return {
         "lab_key": "lab7",

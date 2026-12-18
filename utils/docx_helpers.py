@@ -91,6 +91,21 @@ def add_formatted_heading(doc: Document, text: str, level: int = 1):
     return h
 
 
+def _table_cell_text(value) -> str:
+    """Render missing or NaN table cells as an em dash. Other values stay unchanged."""
+    if isinstance(value, str):
+        return "—" if value.strip().lower() == "nan" else value
+    try:
+        if bool(pd.isna(value)):
+            return "—"
+    except (TypeError, ValueError):
+        pass
+    text = str(value)
+    if text.strip().lower() == "nan":
+        return "—"
+    return text
+
+
 def add_styled_table(doc: Document, df: pd.DataFrame, font_size: int = 8):
     """Add a formatted table with centered header (bold) and data cells to a Word document."""
     table = doc.add_table(rows=1, cols=len(df.columns))
@@ -106,7 +121,7 @@ def add_styled_table(doc: Document, df: pd.DataFrame, font_size: int = 8):
         for i, col_name in enumerate(df.columns):
             p = row_cells[i].paragraphs[0]
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            format_docx_runs(p, str(row[col_name]), font_size=font_size)
+            format_docx_runs(p, _table_cell_text(row[col_name]), font_size=font_size)
 
 
 def create_lab_document(title: str) -> Document:

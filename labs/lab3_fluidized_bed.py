@@ -13,7 +13,7 @@ from utils.docx_helpers import (
     add_styled_table,
     create_lab_document,
 )
-from utils.security import validate_dataframe_bounds
+from utils.security import enforce_dataframe_row_limit, validate_dataframe_bounds
 
 
 class FluidizedBedFinalReport:
@@ -47,6 +47,9 @@ class FluidizedBedFinalReport:
         self.summary = {}
 
     def calculate(self) -> pd.DataFrame:
+        enforce_dataframe_row_limit(self.sieve_raw, table_name="Ανάλυση Κοσκίνισης")
+        enforce_dataframe_row_limit(self.meas_raw, table_name="Πειραματικές Μετρήσεις")
+
         if (
             self.D <= 0
             or self.L0 <= 0

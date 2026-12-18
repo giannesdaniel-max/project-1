@@ -71,6 +71,9 @@ def _render_fig(fig) -> None:
         plt.close(fig)
 
 
+_CALC_ERRORS = (ValueError, KeyError, TypeError, ZeroDivisionError)
+
+
 def render():
     st.header("Άσκηση 5: Εναλλάκτης Θερμότητας (Κελύφους–Αυλών 1-2)")
 
@@ -92,24 +95,24 @@ def render():
 
     with st.expander("1. Γεωμετρικές Σταθερές Εναλλάκτη", expanded=True):
         c1, c2, c3, c4 = st.columns(4)
-        Ds_cm = c1.number_input("Εσωτερική διάμετρος κελύφους Dₛ (cm)", value=15.4, min_value=1.0, step=0.1)
-        B_cm = c2.number_input("Απόσταση ανακλαστήρων B (cm)", value=16.5, min_value=1.0, step=0.1)
-        n_baffle_spaces = c3.number_input("Διαστήματα ανακλαστήρων (N + 1)", value=6, min_value=1, step=1)
-        PT_cm = c4.number_input("Βήμα αυλών Pₜ (cm)", value=1.847, min_value=0.1, step=0.01, format="%.3f")
+        Ds_cm = c1.number_input("Εσωτερική διάμετρος κελύφους Dₛ (cm)", value=15.4, min_value=1.0, max_value=200.0, step=0.1)
+        B_cm = c2.number_input("Απόσταση ανακλαστήρων B (cm)", value=16.5, min_value=1.0, max_value=200.0, step=0.1)
+        n_baffle_spaces = c3.number_input("Διαστήματα ανακλαστήρων (N + 1)", value=6, min_value=1, max_value=100, step=1)
+        PT_cm = c4.number_input("Βήμα αυλών Pₜ (cm)", value=1.847, min_value=0.1, max_value=50.0, step=0.01, format="%.3f")
 
         c5, c6, c7, c8 = st.columns(4)
-        dti_cm = c5.number_input("Εσωτ. διάμετρος αυλών dₜ,ᵢ (cm)", value=1.02, min_value=0.1, step=0.01)
-        dto_cm = c6.number_input("Εξωτ. διάμετρος αυλών dₜ,ₒ (cm)", value=1.27, min_value=0.1, step=0.01)
-        k_wall_imp = c7.number_input("Αγωγιμότητα αυλών k (Btu/ft·hr·°F)", value=15.0, min_value=0.1, step=0.5)
+        dti_cm = c5.number_input("Εσωτ. διάμετρος αυλών dₜ,ᵢ (cm)", value=1.02, min_value=0.1, max_value=50.0, step=0.01)
+        dto_cm = c6.number_input("Εξωτ. διάμετρος αυλών dₜ,ₒ (cm)", value=1.27, min_value=0.1, max_value=50.0, step=0.01)
+        k_wall_imp = c7.number_input("Αγωγιμότητα αυλών k (Btu/ft·hr·°F)", value=15.0, min_value=0.1, max_value=1000.0, step=0.5)
         pitch_type = c8.selectbox("Διάταξη αυλών", ["Τριγωνική (Triangular)", "Τετραγωνική (Square)"])
 
         c9, c10, c11, c12, c13, c14 = st.columns(6)
-        n1 = c9.number_input("Πλήθος αυλών #1", value=4, min_value=0, step=1)
-        L1_cm = c10.number_input("Μήκος #1 (cm)", value=193.0, min_value=1.0, step=1.0)
-        n2 = c11.number_input("Πλήθος αυλών #2", value=5, min_value=0, step=1)
-        L2_cm = c12.number_input("Μήκος #2 (cm)", value=184.0, min_value=1.0, step=1.0)
-        n3 = c13.number_input("Πλήθος αυλών #3", value=6, min_value=0, step=1)
-        L3_cm = c14.number_input("Μήκος #3 (cm)", value=177.0, min_value=1.0, step=1.0)
+        n1 = c9.number_input("Πλήθος αυλών #1", value=4, min_value=0, max_value=200, step=1)
+        L1_cm = c10.number_input("Μήκος #1 (cm)", value=193.0, min_value=1.0, max_value=2000.0, step=1.0)
+        n2 = c11.number_input("Πλήθος αυλών #2", value=5, min_value=0, max_value=200, step=1)
+        L2_cm = c12.number_input("Μήκος #2 (cm)", value=184.0, min_value=1.0, max_value=2000.0, step=1.0)
+        n3 = c13.number_input("Πλήθος αυλών #3", value=6, min_value=0, max_value=200, step=1)
+        L3_cm = c14.number_input("Μήκος #3 (cm)", value=177.0, min_value=1.0, max_value=2000.0, step=1.0)
 
     col_tr, col_st = st.columns([1.1, 1.4])
 
@@ -161,18 +164,22 @@ def render():
             "n1": n1, "L1_cm": L1_cm, "n2": n2, "L2_cm": L2_cm, "n3": n3, "L3_cm": L3_cm,
             "rep_meas_num": 1,
         }
-        rep5 = HeatExchangerFinalReport(constants5, edited_trans, edited_steady)
-        res5_df = rep5.calculate()
-
-        if res5_df.empty:
+        try:
+            rep5 = HeatExchangerFinalReport(constants5, edited_trans, edited_steady)
+            res5_df = rep5.calculate()
+            if res5_df.empty:
+                st.session_state.lab5_out = None
+            else:
+                st.session_state.lab5_out = {
+                    "report": rep5,
+                    "res_df": res5_df,
+                    "summary": rep5.summary,
+                    "docx_bytes": rep5.generate_docx().getvalue(),
+                }
+        except _CALC_ERRORS as exc:
             st.session_state.lab5_out = None
-        else:
-            st.session_state.lab5_out = {
-                "report": rep5,
-                "res_df": res5_df,
-                "summary": rep5.summary,
-                "docx_bytes": rep5.generate_docx().getvalue(),
-            }
+            st.error(f"Σφάλμα κατά την επεξεργασία των δεδομένων: {exc}")
+            return None
 
     if st.session_state.lab5_out is None:
         st.info("Εισάγετε τις πειραματικές σας μετρήσεις στους παραπάνω πίνακες για να εκτελεστούν οι υπολογισμοί.")

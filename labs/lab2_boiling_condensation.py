@@ -13,7 +13,7 @@ from utils.docx_helpers import (
     add_styled_table,
     create_lab_document,
 )
-from utils.security import validate_dataframe_bounds
+from utils.security import enforce_dataframe_row_limit, validate_dataframe_bounds
 
 # Πίνακας κορεσμού Forane 141b (R-141b) — Πηγή: NIST Chemistry WebBook (Παράρτημα Β)
 _NIST_R141B = pd.DataFrame([
@@ -110,6 +110,9 @@ class BoilingCondensationLab:
         self.n_exp = float(n_exp)
         self.c_cr = float(c_cr)
         self.g = float(g)
+
+        enforce_dataframe_row_limit(self.boiling_df, table_name="Πίνακας Βρασμού")
+        enforce_dataframe_row_limit(self.sat_df, table_name="Πίνακας Κορεσμού")
 
         self.p_atm_kpa = float(eq_data["p_barom_hpa"]) * 0.1
         self._compute_all()

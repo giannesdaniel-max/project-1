@@ -13,7 +13,7 @@ from utils.docx_helpers import (
     add_styled_table,
     create_lab_document,
 )
-from utils.security import validate_dataframe_bounds
+from utils.security import enforce_dataframe_row_limit, validate_dataframe_bounds
 
 
 class HeatExchangerFinalReport:
@@ -149,6 +149,9 @@ class HeatExchangerFinalReport:
         return float(10.0**log_f)
 
     def calculate(self) -> pd.DataFrame:
+        enforce_dataframe_row_limit(self.trans_raw, table_name="Μεταβατική Κατάσταση")
+        enforce_dataframe_row_limit(self.steady_raw, table_name="Μόνιμη Κατάσταση")
+
         # 1. Μεταβατική Κατάσταση
         t_cols = ["Χρόνος (min)", "T1 (°C)", "T2 (°C)", "T3 (°C)", "T4 (°C)"]
         t_clean = self.trans_raw.dropna(subset=t_cols).copy()

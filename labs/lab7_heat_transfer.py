@@ -13,7 +13,7 @@ from utils.docx_helpers import (
     add_styled_table,
     create_lab_document,
 )
-from utils.security import validate_dataframe_bounds
+from utils.security import enforce_dataframe_row_limit, validate_dataframe_bounds
 
 
 class HeatTransferFinalReport:
@@ -54,6 +54,8 @@ class HeatTransferFinalReport:
 
     def calculate(self) -> pd.DataFrame:
         """Εκτελεί τους υπολογισμούς i–vii για όλες τις έγκυρες μετρήσεις."""
+        enforce_dataframe_row_limit(self.meas_raw, table_name="Πειραματικές Μετρήσεις")
+
         if self.R <= 0 or self.A <= 0 or self.p_amb <= 0 or self.D <= 0:
             self.results_df = pd.DataFrame()
             self.summary = {}
