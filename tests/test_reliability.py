@@ -145,6 +145,11 @@ def test_config_toml_is_utf8_without_bom():
     assert parsed["server"]["maxUploadSize"] == 5
     assert parsed["client"]["showErrorDetails"] is False
     assert parsed["browser"]["gatherUsageStats"] is False
+    assert parsed["theme"]["primaryColor"] == "#053F67"
+    assert parsed["theme"]["backgroundColor"] == "#FBFBFB"
+    assert parsed["theme"]["secondaryBackgroundColor"] == "#F0F1F4"
+    assert parsed["theme"]["textColor"] == "#2A2A2A"
+    assert parsed["theme"]["font"] == "sans serif"
 
 
 def test_streamlit_parses_config_without_toml_error(caplog, monkeypatch):
@@ -159,6 +164,8 @@ def test_streamlit_parses_config_without_toml_error(caplog, monkeypatch):
     assert get_option("browser.gatherUsageStats") is False
     assert get_option("server.enableXsrfProtection") is True
     assert get_option("server.maxUploadSize") == 5
+    assert get_option("theme.primaryColor") == "#053F67"
+    assert get_option("theme.font") == "sans serif"
 
 
 def test_requirements_are_utf8_with_unchanged_pins():
@@ -214,6 +221,9 @@ def test_lab2_sample_data_runs_and_exports():
     lab = BoilingCondensationLab(**_lab2_kwargs(_sample_boil_df()))
     assert not lab.boiling_res_df.empty
     assert not lab.chf_vs_p_df.empty
+    assert round(lab.eq_res["p_abs"], 6) == 87.2
+    assert round(lab.chf_res["q_crit_exp_kW_m2"], 6) == 166.666667
+    assert round(lab.cond_res["u_overall"], 6) == 697.538057
     assert lab.generate_docx().getbuffer().nbytes > 1000
 
 
@@ -223,6 +233,9 @@ def test_lab3_sample_data_runs_and_exports():
     )
     results = report.calculate()
     assert not results.empty
+    assert round(report.summary["U_mf_exp"], 8) == 0.01326291
+    assert round(report.summary["U_mf_ergun"], 8) == 0.00160703
+    assert round(report.summary["dP_th"], 4) == 1200.525
     assert report.generate_docx().getbuffer().nbytes > 1000
 
 
@@ -232,6 +245,9 @@ def test_lab5_sample_data_runs_and_exports():
     )
     results = report.calculate()
     assert not results.empty
+    assert round(report.summary["Utot_exp"], 6) == 179.940298
+    assert round(report.summary["Qh_W"], 4) == 3904.3222
+    assert report.summary["t_ss"] == 10.0
     assert report.generate_docx().getbuffer().nbytes > 1000
 
 
@@ -239,6 +255,9 @@ def test_lab6_sample_data_runs_and_exports():
     lab = _lab6_from_frames()
     assert not lab.calib_res_df.empty
     assert not lab.diaphragm_res_df.empty
+    assert round(lab.station_a_flow_check["Q_rep_Ls"], 6) == 1.239086
+    assert round(lab.darcy_summary["f_D_exp"], 8) == 0.01156601
+    assert round(lab.gear_vd_cm3_rev, 4) == 57.4824
     assert lab.generate_docx().getbuffer().nbytes > 1000
 
 
@@ -246,6 +265,8 @@ def test_lab7_sample_ui_steps_and_report_do_not_crash():
     report = HeatTransferFinalReport(_lab7_constants(), _sample_lab7_df())
     results = report.calculate()
     assert len(results) == 8
+    assert round(report.summary["h_exp_mean"], 6) == 104.891678
+    assert round(report.summary["h_th_mean"], 6) == 94.116525
     docx = report.generate_docx()
     assert docx.getbuffer().nbytes > 1000
 

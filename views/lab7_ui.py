@@ -3,6 +3,7 @@ import pandas as pd
 import streamlit as st
 
 from labs.lab7_heat_transfer import HeatTransferFinalReport
+from views.ui_common import empty_state, kpi_row, lab_header, sample_data_bar, section_title, warnings_block
 
 
 def _zero_lab7_df() -> pd.DataFrame:
@@ -65,29 +66,27 @@ _CALC_ERRORS = (ValueError, KeyError, TypeError, ZeroDivisionError)
 
 
 def render():
-    st.header("Άσκηση 7: Συντελεστής Μεταφοράς Θερμότητας")
+    lab_header("7", "Συντελεστής μεταφοράς θερμότητας", "Κύλινδρος σε εγκάρσια ροή αέρα")
 
     if "lab7_meas_df" not in st.session_state:
         st.session_state["lab7_meas_df"] = _zero_lab7_df()
 
-    with st.expander("Δοκιμή με ενδεικτικά δεδομένα"):
-        st.caption("Μπορείτε να φορτώσετε ενδεικτικές πειραματικές μετρήσεις για να δείτε τη λειτουργία της εφαρμογής.")
-        if st.button("Φόρτωση ενδεικτικών δεδομένων", key="l7_load_sample"):
-            st.session_state["lab7_meas_df"] = _sample_lab7_df()
-            st.session_state.pop("lab7_meas_ed", None)
-            st.session_state.lab7_out = None
-            st.session_state.lab7_ai_review = None
-            st.rerun()
+    if sample_data_bar("l7_load_sample"):
+        st.session_state["lab7_meas_df"] = _sample_lab7_df()
+        st.session_state.pop("lab7_meas_ed", None)
+        st.session_state.lab7_out = None
+        st.session_state.lab7_ai_review = None
+        st.rerun()
 
     with st.expander("1. Σταθερές Διάταξης", expanded=True):
-        c1, c2, c3, c4, c5 = st.columns(5)
+        c1, c2, c3, c4 = st.columns(4)
         D_mm = c1.number_input("Διάμετρος κυλίνδρου D (mm)", value=15.8, min_value=0.1, max_value=500.0, step=0.1)
         L_mm = c2.number_input("Μήκος κυλίνδρου L (mm)", value=62.5, min_value=0.1, max_value=2000.0, step=0.1)
         R_ohm = c3.number_input("Αντίσταση R (Ω)", value=66.0, min_value=0.1, max_value=100000.0, step=0.5)
         p_amb = c4.number_input("Πίεση περιβάλλοντος p (Pa)", value=101325.0, min_value=50000.0, max_value=500000.0, step=100.0)
-        rep_meas_num = c5.number_input("Αντιπροσωπευτικό πείραμα (#)", value=1, min_value=1, max_value=50, step=1)
+        rep_meas_num = st.number_input("Αντιπροσωπευτικό πείραμα (#)", value=1, min_value=1, max_value=50, step=1)
 
-    st.subheader("2. Πειραματικές Μετρήσεις")
+    section_title("2. Πειραματικές μετρήσεις")
     st.caption(
         "Συμπλήρωσε τα 4 μετρούμενα μεγέθη (V, ΔP, Tₐ, Tₛ) και όρισε τη σειρά πειράματος. "
         "Οι στήλες ν, k και Nₚᵣ είναι προαιρετικές (0.0 = αυτόματος υπολογισμός σε 1 atm)."
@@ -114,7 +113,7 @@ def render():
         key="lab7_meas_ed",
     )
 
-    if st.button("🚀 Εκτέλεση Υπολογισμών (Άσκηση 7)", type="primary", use_container_width=True):
+    if st.button("Εκτέλεση Υπολογισμών (Άσκηση 7)", type="primary", use_container_width=True):
         st.session_state.lab7_ai_review = None
         constants7 = {
             "D_mm": D_mm, "L_mm": L_mm, "R_ohm": R_ohm,
@@ -138,7 +137,7 @@ def render():
             return None
 
     if st.session_state.lab7_out is None:
-        st.info("Εισάγετε τις πειραματικές σας μετρήσεις στους παραπάνω πίνακες για να εκτελεστούν οι υπολογισμοί.")
+        empty_state("Εισάγετε τις πειραματικές σας μετρήσεις στους παραπάνω πίνακες για να εκτελεστούν οι υπολογισμοί.")
         return None
 
     out7 = st.session_state.lab7_out
@@ -146,23 +145,23 @@ def render():
     res7_df = out7["res_df"]
     rep7 = out7["report"]
 
-    for w_msg in rep7.validate_physical_bounds():
-        st.warning(f"⚠️ {w_msg}")
+    warnings_block(rep7.validate_physical_bounds())
 
     st.divider()
-    st.subheader("3. Αποτελέσματα & Εξαγωγή Αναφοράς")
+    section_title("Αποτελέσματα")
 
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Μέσος hπₑᵢᵣ", f"{s7['h_exp_mean']:.2f} W/m²·°C")
-    k2.metric("Μέσος hθₑωᵣ", f"{s7['h_th_mean']:.2f} W/m²·°C", f"{s7['err_mean_pct']:.2f}% μέση απόκλιση")
-    k3.metric("Επιφάνεια A", f"{s7['A_m2']:.6f} m²")
-    k4.metric("Εύρος Nᵣₑ", f"{s7['Re_min']:.0f} – {s7['Re_max']:.0f}")
+    kpi_row([
+        {"label": "Μέσος h πειρ.", "value": f"{s7['h_exp_mean']:.2f} W/m²·°C"},
+        {"label": "Μέσος h θεωρ.", "value": f"{s7['h_th_mean']:.2f} W/m²·°C", "delta": f"{s7['err_mean_pct']:.2f}% μέση απόκλιση"},
+        {"label": "Επιφάνεια A", "value": f"{s7['A_m2']:.6f} m²"},
+        {"label": "Εύρος NRe", "value": f"{s7['Re_min']:.0f} – {s7['Re_max']:.0f}"},
+    ])
 
     tab1, tab2, tab3, tab4 = st.tabs([
-        "📝 Υπολογισμοί (i–vii)",
-        "📊 Διαγράμματα (viii–ix)",
-        "📋 Πίνακας Αποτελεσμάτων",
-        "📑 Παράρτημα (Όλες οι Πράξεις)",
+        "Υπολογισμοί",
+        "Διαγράμματα",
+        "Πίνακες αποτελεσμάτων",
+        "Παράρτημα",
     ])
 
     with tab1:

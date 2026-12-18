@@ -8,6 +8,7 @@ from docx.shared import Inches
 
 from utils.docx_equations import add_3stage_equation
 from utils.docx_helpers import (
+    ReportCaptions,
     add_formatted_heading,
     add_formatted_paragraph,
     add_styled_table,
@@ -208,33 +209,32 @@ class FluidizedBedFinalReport:
         }
         return self.results_df
 
-    def generate_plots(self):
+    def generate_plots(self, show_title: bool = True):
         if self.results_df.empty:
             return None, None
 
         df = self.results_df
         s = self.summary
 
-        # Διάγραμμα 1: ΔP και L συναρτήσει της επιφανειακής ταχύτητας U0
         fig_main, (ax1, ax2) = plt.subplots(2, 1, figsize=(8.0, 7.2), sharex=True)
 
-        ax1.plot(df["U₀ (m/s)"], df["ΔP_πειρ (Pa)"], "o-", color="#1f77b4", linewidth=1.8, label="Πειραματική ΔP")
-        ax1.axhline(s["dP_th"], color="#d62728", linestyle="--", linewidth=1.4, label=f"Θεωρητική ΔP_th = {s['dP_th']:.1f} Pa")
-        ax1.axvline(s["U_mf_exp"], color="#2ca02c", linestyle=":", linewidth=1.6, label=f"U_mf,exp = {s['U_mf_exp']:.5f} m/s")
-        ax1.set_title("Πτώση Πίεσης ΔP και Ύψος Κλίνης L συναρτήσει της Επιφανειακής Ταχύτητας U₀")
-        ax1.set_ylabel("Πτώση Πίεσης, ΔP (Pa)")
+        ax1.plot(df["U₀ (m/s)"], df["ΔP_πειρ (Pa)"], "o-", color="#1f77b4", linewidth=1.8, label=r"Πειραματική $\Delta P$")
+        ax1.axhline(s["dP_th"], color="#d62728", linestyle="--", linewidth=1.4, label=rf"Θεωρητική $\Delta P_{{th}}$ = {s['dP_th']:.1f} Pa")
+        ax1.axvline(s["U_mf_exp"], color="#2ca02c", linestyle=":", linewidth=1.6, label=rf"$U_{{mf,exp}}$ = {s['U_mf_exp']:.5f} m/s")
+        if show_title:
+            ax1.set_title(r"Πτώση πίεσης $\Delta P$ και ύψος κλίνης $L$ συναρτήσει της επιφανειακής ταχύτητας $U_0$")
+        ax1.set_ylabel(r"Πτώση πίεσης, $\Delta P$ (Pa)")
         ax1.grid(True, linestyle="--", alpha=0.5)
         ax1.legend(loc="best", fontsize=8.5)
 
-        ax2.plot(df["U₀ (m/s)"], df["Ύψος L (cm)"], "s-", color="#ff7f0e", linewidth=1.8, label="Πειραματικό Ύψος L")
-        ax2.axvline(s["U_mf_exp"], color="#2ca02c", linestyle=":", linewidth=1.6, label=f"U_mf,exp = {s['U_mf_exp']:.5f} m/s")
-        ax2.set_xlabel("Επιφανειακή Ταχύτητα Ρευστού, U₀ (m/s)")
-        ax2.set_ylabel("Ύψος Κλίνης, L (cm)")
+        ax2.plot(df["U₀ (m/s)"], df["Ύψος L (cm)"], "s-", color="#ff7f0e", linewidth=1.8, label="Πειραματικό ύψος L")
+        ax2.axvline(s["U_mf_exp"], color="#2ca02c", linestyle=":", linewidth=1.6, label=rf"$U_{{mf,exp}}$ = {s['U_mf_exp']:.5f} m/s")
+        ax2.set_xlabel(r"Επιφανειακή ταχύτητα ρευστού, $U_0$ (m/s)")
+        ax2.set_ylabel("Ύψος κλίνης, L (cm)")
         ax2.grid(True, linestyle="--", alpha=0.5)
         ax2.legend(loc="best", fontsize=8.5)
         plt.tight_layout()
 
-        # Διάγραμμα 2: Καμπύλη Κοκκομετρικής Ανάλυσης (Κοσκίνιση)
         fig_sieve = None
         if not self.sieve_df.empty:
             fig_sieve, ax_s = plt.subplots(figsize=(7.8, 4.2))
@@ -245,10 +245,11 @@ class FluidizedBedFinalReport:
                 color="#9467bd",
                 linewidth=1.8,
             )
-            ax_s.axvline(s["d_pm_mm"], color="black", linestyle="--", linewidth=1.4, label=f"Μέση διάμετρος d_pm = {s['d_pm_mm']:.3f} mm")
-            ax_s.set_title("Καμπύλη Κοκκομετρικής Ανάλυσης (Αθροιστικό Διερχόμενο συναρτήσει Ανοίγματος)")
-            ax_s.set_xlabel("Άνοιγμα Κοσκίνου, d_p (mm)")
-            ax_s.set_ylabel("Αθροιστικό Διερχόμενο (%)")
+            ax_s.axvline(s["d_pm_mm"], color="black", linestyle="--", linewidth=1.4, label=rf"Μέση διάμετρος $d_{{pm}}$ = {s['d_pm_mm']:.3f} mm")
+            if show_title:
+                ax_s.set_title(r"Καμπύλη κοκκομετρικής ανάλυσης (αθροιστικό διερχόμενο συναρτήσει ανοίγματος)")
+            ax_s.set_xlabel(r"Άνοιγμα κοσκίνου, $d_p$ (mm)")
+            ax_s.set_ylabel("Αθροιστικό διερχόμενο (%)")
             ax_s.grid(True, linestyle="--", alpha=0.5)
             ax_s.legend(loc="best")
             plt.tight_layout()
@@ -439,21 +440,22 @@ class FluidizedBedFinalReport:
     def generate_docx(self) -> io.BytesIO:
         """Δημιουργεί το Word αποκλειστικά με μετρήσεις, αναλυτικούς υπολογισμούς, διαγράμματα και παράρτημα."""
         doc = create_lab_document("ΕΡΓΑΣΤΗΡΙΑΚΗ ΑΣΚΗΣΗ 3: ΡΕΥΣΤΟΣΤΕΡΕΑ ΚΛΙΝΗ")
+        caps = ReportCaptions()
 
         # 1. Πίνακες Πειραματικών Μετρήσεων
         add_formatted_heading(doc, "1. Πειραματικές Μετρήσεις", level=1)
         if not self.sieve_df.empty:
-            add_formatted_heading(doc, "Πίνακας 1: Κοκκομετρική Ανάλυση (Κοσκίνιση)", level=2)
             s_out = pd.DataFrame({
                 "Άνοιγμα Κοσκίνου (mm)": self.sieve_df["Άνοιγμα Κοσκίνου (mm)"].map(lambda v: f"{v:.3f}"),
                 "Μάζα Συγκρατηθέντος (g)": self.sieve_df["Μάζα Συγκρατηθέντος (g)"].map(lambda v: f"{v:.2f}"),
                 "Κλάσμα Μάζας x_i (-)": self.sieve_df["Κλάσμα Μάζας x_i (-)"].map(lambda v: f"{v:.4f}"),
                 "Αθροιστικό Διερχόμενο (%)": self.sieve_df["Αθροιστικό Διερχόμενο (%)"].map(lambda v: f"{v:.2f}"),
             })
+            caps.table(doc, "Κοκκομετρική ανάλυση (κοσκίνιση)")
             add_styled_table(doc, s_out, font_size=8)
 
-        add_formatted_heading(doc, "Πίνακας 2: Πειραματικές Μετρήσεις Ρευστοποίησης", level=2)
         m_in = self.results_df[["Α/Α", "Παροχή Q (L/h)", "h1 (mm)", "h2 (mm)", "Δh (mm)", "Ύψος L (cm)"]].copy()
+        caps.table(doc, "Πειραματικές μετρήσεις ρευστοποίησης")
         add_styled_table(doc, m_in, font_size=8)
 
         # 2. Αναλυτικοί Υπολογισμοί
@@ -462,19 +464,21 @@ class FluidizedBedFinalReport:
 
         # 3. Διαγράμματα
         add_formatted_heading(doc, "3. Διαγράμματα", level=1)
-        fig_main, fig_sieve = self.generate_plots()
+        fig_main, fig_sieve = self.generate_plots(show_title=False)
         if fig_main is not None:
             buf1 = io.BytesIO()
             fig_main.savefig(buf1, format="png", dpi=300, bbox_inches="tight")
             plt.close(fig_main)
             buf1.seek(0)
             doc.add_picture(buf1, width=Inches(6.0))
+            caps.figure(doc, r"Πτώση πίεσης και ύψος κλίνης συναρτήσει της επιφανειακής ταχύτητας")
         if fig_sieve is not None:
             buf2 = io.BytesIO()
             fig_sieve.savefig(buf2, format="png", dpi=300, bbox_inches="tight")
             plt.close(fig_sieve)
             buf2.seek(0)
             doc.add_picture(buf2, width=Inches(5.8))
+            caps.figure(doc, "Καμπύλη κοκκομετρικής ανάλυσης")
 
         # 4. Συγκεντρωτικός Πίνακας Αποτελεσμάτων
         add_formatted_heading(doc, "4. Συγκεντρωτικός Πίνακας Αποτελεσμάτων", level=1)
@@ -487,6 +491,7 @@ class FluidizedBedFinalReport:
             "Πορώδες ε (-)": self.results_df["Πορώδες ε (-)"].map(lambda v: f"{v:.4f}"),
             "Καθεστώς": self.results_df["Καθεστώς"],
         })
+        caps.table(doc, "Συγκεντρωτικά αποτελέσματα ρευστοποίησης")
         add_styled_table(doc, res_out, font_size=8)
 
         # Παράρτημα: Αναλυτικές πράξεις για τα υπόλοιπα σημεία παροχής
