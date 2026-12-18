@@ -174,3 +174,25 @@ def validate_dataframe_bounds(
             )
 
     return errors
+
+
+def enforce_dataframe_row_limit(
+    df: pd.DataFrame | None,
+    *,
+    table_name: str = "Πίνακας",
+    max_rows: int = 50,
+) -> None:
+    """Διακόπτει τον υπολογισμό όταν ένας πίνακας ξεπερνά το όριο γραμμών.
+
+    Το `validate_dataframe_bounds` μόνο αναφέρει την υπέρβαση. Αυτή η συνάρτηση
+    την μετατρέπει σε σφάλμα πριν εκτελεστούν οι υπολογισμοί, ώστε υπερμεγέθη
+    δεδομένα να μην καταναλώνουν τη RAM του Streamlit Cloud.
+    """
+    if df is None or not isinstance(df, pd.DataFrame) or df.empty:
+        return
+    n_rows = len(df)
+    if n_rows > max_rows:
+        raise ValueError(
+            f"{table_name}: Υπέρβαση ορίου γραμμών ({n_rows} > {max_rows}). "
+            "Οι υπολογισμοί δεν εκτελέστηκαν."
+        )

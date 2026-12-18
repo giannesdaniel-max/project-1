@@ -91,6 +91,21 @@ def add_formatted_heading(doc: Document, text: str, level: int = 1):
     return h
 
 
+def _table_cell_text(value) -> str:
+    """Render missing or NaN table cells as an em dash. Other values stay unchanged."""
+    if isinstance(value, str):
+        return "—" if value.strip().lower() == "nan" else value
+    try:
+        if bool(pd.isna(value)):
+            return "—"
+    except (TypeError, ValueError):
+        pass
+    text = str(value)
+    if text.strip().lower() == "nan":
+        return "—"
+    return text
+
+
 def add_styled_table(doc: Document, df: pd.DataFrame, font_size: int = 8):
     """Add a formatted table with centered header (bold) and data cells to a Word document."""
     table = doc.add_table(rows=1, cols=len(df.columns))
@@ -106,7 +121,42 @@ def add_styled_table(doc: Document, df: pd.DataFrame, font_size: int = 8):
         for i, col_name in enumerate(df.columns):
             p = row_cells[i].paragraphs[0]
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            format_docx_runs(p, str(row[col_name]), font_size=font_size)
+            format_docx_runs(p, _table_cell_text(row[col_name]), font_size=font_size)
+
+
+def add_table_caption(doc: Document, text: str):
+    """Bold caption placed immediately above a Word table."""
+    paragraph = doc.add_paragraph()
+    paragraph.paragraph_format.space_before = Pt(10)
+    paragraph.paragraph_format.space_after = Pt(4)
+    format_docx_runs(paragraph, text, bold=True, font_size=11)
+    return paragraph
+
+
+def add_figure_caption(doc: Document, text: str):
+    """Centered caption placed immediately below a Word figure."""
+    paragraph = doc.add_paragraph()
+    paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    paragraph.paragraph_format.space_before = Pt(4)
+    paragraph.paragraph_format.space_after = Pt(12)
+    format_docx_runs(paragraph, text, font_size=10)
+    return paragraph
+
+
+class ReportCaptions:
+    """Sequential Πίνακας / Διάγραμμα numbering for one lab report."""
+
+    def __init__(self) -> None:
+        self.table_n = 0
+        self.figure_n = 0
+
+    def table(self, doc: Document, title: str):
+        self.table_n += 1
+        return add_table_caption(doc, f"Πίνακας {self.table_n}: {title}")
+
+    def figure(self, doc: Document, title: str):
+        self.figure_n += 1
+        return add_figure_caption(doc, f"Διάγραμμα {self.figure_n}: {title}")
 
 
 def create_lab_document(title: str) -> Document:

@@ -8,12 +8,13 @@ from docx.shared import Inches
 
 from utils.docx_equations import add_3stage_equation
 from utils.docx_helpers import (
+    ReportCaptions,
     add_formatted_heading,
     add_formatted_paragraph,
     add_styled_table,
     create_lab_document,
 )
-from utils.security import validate_dataframe_bounds
+from utils.security import enforce_dataframe_row_limit, validate_dataframe_bounds
 
 # Πίνακας κορεσμού Forane 141b (R-141b) — Πηγή: NIST Chemistry WebBook (Παράρτημα Β)
 _NIST_R141B = pd.DataFrame([
@@ -110,6 +111,9 @@ class BoilingCondensationLab:
         self.n_exp = float(n_exp)
         self.c_cr = float(c_cr)
         self.g = float(g)
+
+        enforce_dataframe_row_limit(self.boiling_df, table_name="Πίνακας Βρασμού")
+        enforce_dataframe_row_limit(self.sat_df, table_name="Πίνακας Κορεσμού")
 
         self.p_atm_kpa = float(eq_data["p_barom_hpa"]) * 0.1
         self._compute_all()
@@ -362,61 +366,65 @@ class BoilingCondensationLab:
         )
 
     # --- Διαγράμματα ---
-    def plot_boiling_curve(self):
+    def plot_boiling_curve(self, show_title: bool = True):
         fig, ax = plt.subplots(figsize=(7.2, 4.6), dpi=150)
         df = self.boiling_res_df
         df_pos = df[(df["dT_excess"] > 0) & (df["q_exp_kW_m2"] > 0) & (df["q_th_kW_m2"] > 0)] if not df.empty else df
         if not df_pos.empty:
-            ax.loglog(df_pos["dT_excess"], df_pos["q_exp_kW_m2"], "o-", linewidth=2, markersize=6, label="Πειραματική Καμπύλη (q̇_exp)")
-            ax.loglog(df_pos["dT_excess"], df_pos["q_th_kW_m2"], "s--", linewidth=2, markersize=6, label="Θεωρητική Rohsenow (q̇_th)")
-        ax.axhline(self.chf_res["q_crit_th_kW_m2"], color="crimson", linestyle=":", linewidth=1.6, label=f"Θεωρ. CHF q̇_max = {self.chf_res['q_crit_th_kW_m2']:.1f} kW/m²")
-        ax.set_xlabel("Περίσσεια Θερμοκρασίας ΔT_excess = T_s - T_sat [°C]")
-        ax.set_ylabel("Θερμική Ροή q̇ [kW/m²]")
-        ax.set_title(f"Καμπύλη Βρασμού R-141b (P_abs = {self.p1_abs_kpa:.2f} kPa)")
+            ax.loglog(df_pos["dT_excess"], df_pos["q_exp_kW_m2"], "o-", linewidth=2, markersize=6, label=r"Πειραματική καμπύλη ($\dot{q}_{exp}$)")
+            ax.loglog(df_pos["dT_excess"], df_pos["q_th_kW_m2"], "s--", linewidth=2, markersize=6, label=r"Θεωρητική Rohsenow ($\dot{q}_{th}$)")
+        ax.axhline(self.chf_res["q_crit_th_kW_m2"], color="crimson", linestyle=":", linewidth=1.6, label=rf"Θεωρ. CHF $\dot{{q}}_{{max}}$ = {self.chf_res['q_crit_th_kW_m2']:.1f} kW/m$^2$")
+        ax.set_xlabel(r"Περίσσεια θερμοκρασίας $\Delta T_{excess} = T_s - T_{sat}$ [°C]")
+        ax.set_ylabel(r"Θερμική ροή $\dot{q}$ [kW/m$^2$]")
+        if show_title:
+            ax.set_title(rf"Καμπύλη βρασμού R-141b ($P_{{abs}}$ = {self.p1_abs_kpa:.2f} kPa)")
         ax.grid(True, which="both", linestyle="--", alpha=0.5)
         ax.legend()
         fig.tight_layout()
         return fig
 
-    def plot_htc_curve(self):
+    def plot_htc_curve(self, show_title: bool = True):
         fig, ax = plt.subplots(figsize=(7.2, 4.6), dpi=150)
         df = self.boiling_res_df
         df_pos = df[(df["dT_excess"] > 0) & (df["h_exp_kW_m2K"] > 0) & (df["h_th_kW_m2K"] > 0)] if not df.empty else df
         if not df_pos.empty:
-            ax.loglog(df_pos["dT_excess"], df_pos["h_exp_kW_m2K"], "o-", linewidth=2, markersize=6, label="Πειραματικός Συντελεστής (h_exp)")
-            ax.loglog(df_pos["dT_excess"], df_pos["h_th_kW_m2K"], "s--", linewidth=2, markersize=6, label="Θεωρητικός Rohsenow (h_th)")
-        ax.set_xlabel("Περίσσεια Θερμοκρασίας ΔT_excess = T_s - T_sat [°C]")
-        ax.set_ylabel("Συντελεστής Μεταφοράς Θερμότητας h [kW/(m²·K)]")
-        ax.set_title("Συντελεστής Συναγωγής Βρασμού h συναρτήσει ΔT_excess")
+            ax.loglog(df_pos["dT_excess"], df_pos["h_exp_kW_m2K"], "o-", linewidth=2, markersize=6, label=r"Πειραματικός συντελεστής ($h_{exp}$)")
+            ax.loglog(df_pos["dT_excess"], df_pos["h_th_kW_m2K"], "s--", linewidth=2, markersize=6, label=r"Θεωρητικός Rohsenow ($h_{th}$)")
+        ax.set_xlabel(r"Περίσσεια θερμοκρασίας $\Delta T_{excess} = T_s - T_{sat}$ [°C]")
+        ax.set_ylabel(r"Συντελεστής μεταφοράς θερμότητας $h$ [kW/(m$^2\cdot$K)]")
+        if show_title:
+            ax.set_title(r"Συντελεστής συναγωγής βρασμού $h$ συναρτήσει $\Delta T_{excess}$")
         ax.grid(True, which="both", linestyle="--", alpha=0.5)
         ax.legend()
         fig.tight_layout()
         return fig
 
-    def plot_chf_vs_pressure(self):
+    def plot_chf_vs_pressure(self, show_title: bool = True):
         fig, ax = plt.subplots(figsize=(7.2, 4.4), dpi=150)
         df = self.chf_vs_p_df
         if not df.empty:
             ax.plot(df["P_sat_kPa"], df["q_crit_kW_m2"], "D-", color="darkorange", linewidth=2, markersize=6)
-        ax.set_xlabel("Απόλυτη Πίεση Κορεσμού P_sat [kPa]")
-        ax.set_ylabel("Κρίσιμη Θερμική Ροή q̇_max [kW/m²]")
-        ax.set_title("Επίδραση της Πίεσης Κορεσμού στην Κρίσιμη Θερμική Ροή R-141b")
+        ax.set_xlabel(r"Απόλυτη πίεση κορεσμού $P_{sat}$ [kPa]")
+        ax.set_ylabel(r"Κρίσιμη θερμική ροή $\dot{q}_{max}$ [kW/m$^2$]")
+        if show_title:
+            ax.set_title("Επίδραση της πίεσης κορεσμού στην κρίσιμη θερμική ροή R-141b")
         ax.grid(True, linestyle="--", alpha=0.5)
         fig.tight_layout()
         return fig
 
-    def plot_saturation_curve(self):
+    def plot_saturation_curve(self, show_title: bool = True):
         fig, ax = plt.subplots(figsize=(7.2, 4.4), dpi=150)
         if not self.sat_res_df.empty:
             df = self.sat_res_df.sort_values("T_sat_NIST_C")
-            ax.plot(df["T_liquid_exp_C"], df["P_abs_kPa"], "o", markersize=7, label="Πειραματικά Δεδομένα (T_liquid)")
+            ax.plot(df["T_liquid_exp_C"], df["P_abs_kPa"], "o", markersize=7, label=r"Πειραματικά δεδομένα ($T_{liquid}$)")
             t_grid = np.linspace(min(df["T_sat_NIST_C"].min(), df["T_liquid_exp_C"].min()) - 1.0,
                                  max(df["T_sat_NIST_C"].max(), df["T_liquid_exp_C"].max()) + 1.0, 60)
             p_grid = [get_r141b_p_by_t(t) for t in t_grid]
-            ax.plot(t_grid, p_grid, "-", linewidth=2, label="Καμπύλη Κορεσμού NIST (R-141b)")
-        ax.set_xlabel("Θερμοκρασία Κορεσμού T_sat [°C]")
-        ax.set_ylabel("Απόλυτη Πίεση P_abs [kPa]")
-        ax.set_title("Καμπύλη Τάσης Ατμών Forane 141b (Πειραματική vs NIST)")
+            ax.plot(t_grid, p_grid, "-", linewidth=2, label="Καμπύλη κορεσμού NIST (R-141b)")
+        ax.set_xlabel(r"Θερμοκρασία κορεσμού $T_{sat}$ [°C]")
+        ax.set_ylabel(r"Απόλυτη πίεση $P_{abs}$ [kPa]")
+        if show_title:
+            ax.set_title("Καμπύλη τάσης ατμών Forane 141b (πειραματική και NIST)")
         ax.grid(True, linestyle="--", alpha=0.5)
         ax.legend()
         fig.tight_layout()
@@ -434,8 +442,17 @@ class BoilingCondensationLab:
         }
 
     # --- Εξαγωγή Αναφοράς Word (.docx) ---
+    def _save_figure(self, doc, fig, caption: str, caps: ReportCaptions, width: float = 6.0) -> None:
+        buf = io.BytesIO()
+        fig.savefig(buf, format="png", dpi=180)
+        plt.close(fig)
+        buf.seek(0)
+        doc.add_picture(buf, width=Inches(width))
+        caps.figure(doc, caption)
+
     def generate_docx(self) -> io.BytesIO:
         doc = create_lab_document("Εργαστηριακή Άσκηση 2: Βρασμός και Συμπύκνωση")
+        caps = ReportCaptions()
 
         # 1. Αρχική Κατάσταση Ισορροπίας & Οπτικές Παρατηρήσεις
         add_formatted_heading(doc, "1. Αρχική Κατάσταση Ισορροπίας & Οπτική Παρατήρηση (Μέρος 1)", level=1)
@@ -494,6 +511,7 @@ class BoilingCondensationLab:
             "σ (mN/m)": round(p_b["sigma_SI"] * 1000.0, 3),
             "Pr_l (-)": round(p_b["Pr_l"], 3),
         }])
+        caps.table(doc, "Ιδιότητες R-141b στην πίεση βρασμού")
         add_styled_table(doc, props_df)
 
         if not self.boiling_res_df.empty:
@@ -524,13 +542,8 @@ class BoilingCondensationLab:
             rf"\%\text{{Σφάλμα}} = {chf['err_pct']:.2f}\%",
         )
 
-        for fig_fn in (self.plot_boiling_curve, self.plot_htc_curve):
-            fig = fig_fn()
-            buf = io.BytesIO()
-            fig.savefig(buf, format="png", dpi=180)
-            plt.close(fig)
-            buf.seek(0)
-            doc.add_picture(buf, width=Inches(6.0))
+        self._save_figure(doc, self.plot_boiling_curve(show_title=False), "Καμπύλη βρασμού R-141b", caps)
+        self._save_figure(doc, self.plot_htc_curve(show_title=False), "Συντελεστής συναγωγής βρασμού συναρτήσει της περίσσειας θερμοκρασίας", caps)
 
         # 2.3 Επίδραση Πίεσης στην q_max
         add_formatted_heading(doc, "2.3 Επίδραση Πίεσης Κορεσμού στην Κρίσιμη Θερμική Ροή", level=2)
@@ -540,24 +553,15 @@ class BoilingCondensationLab:
                 "T_sat_C": "T_sat (°C)",
                 "q_crit_kW_m2": "q̇_critical (kW/m²)",
             })
+            caps.table(doc, "Επίδραση της πίεσης κορεσμού στην κρίσιμη θερμική ροή")
             add_styled_table(doc, t_chf)
-        fig3 = self.plot_chf_vs_pressure()
-        buf3 = io.BytesIO()
-        fig3.savefig(buf3, format="png", dpi=180)
-        plt.close(fig3)
-        buf3.seek(0)
-        doc.add_picture(buf3, width=Inches(6.0))
+        self._save_figure(doc, self.plot_chf_vs_pressure(show_title=False), "Κρίσιμη θερμική ροή συναρτήσει της πίεσης κορεσμού", caps)
 
         # 3. Σχέση Πίεσης και Θερμοκρασίας Κορεσμού
         add_formatted_heading(doc, "3. Σχέση Πίεσης και Θερμοκρασίας Κορεσμού (Μέρος 3)", level=1)
         if not self.sat_res_df.empty:
             self._format_sat_step(doc, self.sat_res_df.iloc[0])
-        fig4 = self.plot_saturation_curve()
-        buf4 = io.BytesIO()
-        fig4.savefig(buf4, format="png", dpi=180)
-        plt.close(fig4)
-        buf4.seek(0)
-        doc.add_picture(buf4, width=Inches(6.0))
+        self._save_figure(doc, self.plot_saturation_curve(show_title=False), "Καμπύλη τάσης ατμών Forane 141b", caps)
 
         # 4. Συμπύκνωση & Ολικός Συντελεστής U
         add_formatted_heading(doc, "4. Συμπύκνωση στη Σπείρα Ψύξης & Ολικός Συντελεστής U (Μέρος 4)", level=1)
@@ -626,6 +630,7 @@ class BoilingCondensationLab:
                 "q̇_th (kW/m²)": self.boiling_res_df["q_th_kW_m2"].round(2),
                 "h_th (kW/m²·K)": self.boiling_res_df["h_th_kW_m2K"].round(3),
             })
+            caps.table(doc, "Αποτελέσματα καμπύλης βρασμού")
             add_styled_table(doc, t_b1)
 
         if not self.sat_res_df.empty:
@@ -635,6 +640,7 @@ class BoilingCondensationLab:
                 "T_sat@P (°C)": self.sat_res_df["T_sat_NIST_C"].round(2),
                 "Σφάλμα (%)": self.sat_res_df["err_pct"].round(2),
             })
+            caps.table(doc, "Καμπύλη κορεσμού, πειραματική θερμοκρασία και NIST")
             add_styled_table(doc, t_sat)
 
         t_cond = pd.DataFrame([{
@@ -645,6 +651,7 @@ class BoilingCondensationLab:
             "ΔT_lm (K)": round(c["dt_lm"], 3),
             "U (W/m²·K)": round(c["u_overall"], 2),
         }])
+        caps.table(doc, "Συμπύκνωση και ολικός συντελεστής μεταφοράς θερμότητας")
         add_styled_table(doc, t_cond)
 
         # Παράρτημα: Αναλυτικές πράξεις υπόλοιπων μετρήσεων

@@ -10,6 +10,7 @@ import pandas as pd
 import streamlit as st
 
 from labs.lab6_fluid_pumps import Lab6FluidPumps
+from views.ui_common import empty_state, kpi_row, lab_header, sample_data_bar, section_title, warnings_block
 
 
 def _zero_datasets() -> dict[str, pd.DataFrame]:
@@ -173,6 +174,35 @@ def _sample_datasets() -> dict[str, pd.DataFrame]:
     }
 
 
+def lab6_from_inputs(snap: dict) -> Lab6FluidPumps:
+    """Build Lab 6 from the snapshot stored when the user runs the calculation."""
+    return Lab6FluidPumps(
+        calib_df=snap["calib"],
+        losses_df=snap["losses"],
+        rotameter_ref_reading=snap["rot_ref"],
+        orifice_ref_ma=snap["orifice_ref_ma"],
+        k_elbow_lit=snap["k_elbow_lit"],
+        pump1_df=snap["pump1"],
+        parallel_df=snap["parallel"],
+        series_df=snap["series"],
+        p_cav_bar=snap["p_cav_bar"],
+        q1_max_lmin=snap["q1_max_lmin"],
+        q2_max_lmin=snap["q2_max_lmin"],
+        z_tank_m=snap["z_tank_m"],
+        dz_pump_m=snap["dz_pump_m"],
+        diaphragm_df=snap["diaphragm"],
+        gear_df=snap["gear"],
+        gear_q_max_lmin=snap["gear_q_max"],
+        gear_vd_cm3_rev=snap["gear_vd_in"] if snap["gear_vd_in"] > 0 else None,
+        t_amb_c=snap["t_amb_c"],
+        p_atm_pa=snap["p_atm_pa"],
+        pipe_d_m=snap["pipe_d_mm"] / 1000.0,
+        pipe_l_89_m=snap["pipe_l_89_m"],
+        rho_water=snap["rho_water"],
+        mu_oil_pas=snap["mu_oil_pas"],
+    )
+
+
 def _render_fig(fig_fn) -> None:
     fig = fig_fn() if callable(fig_fn) else fig_fn
     st.pyplot(fig, use_container_width=True)
@@ -181,12 +211,11 @@ def _render_fig(fig_fn) -> None:
 
 def render() -> dict | None:
     """Εμφανίζει το UI της Άσκησης 6 και επιστρέφει το αποτέλεσμα για Word & AI Review."""
-    lab_title = "Άσκηση 6: Μετρήσεις Μηχανικής Ρευστών και Αντλίες"
-    st.header(lab_title)
-    st.caption(
-        "Σταθμός Α (Βαθμονόμηση Ροομέτρων & Απώλειες) • "
-        "Σταθμός Β (Φυγοκεντρικές Αντλίες & Σπηλαίωση) • "
-        "Σταθμός Γ (Αντλίες Θετικής Εκτόπισης)"
+    lab_title = "Άσκηση 6: Μηχανική ρευστών και αντλίες"
+    lab_header(
+        "6",
+        "Μηχανική ρευστών και αντλίες",
+        "Σταθμός Α: ροόμετρα και απώλειες. Σταθμός Β: φυγοκεντρικές. Σταθμός Γ: θετική εκτόπιση.",
     )
 
     if "lab6_data" not in st.session_state:
@@ -195,18 +224,17 @@ def render() -> dict | None:
         if k not in st.session_state:
             st.session_state[k] = v
 
-    with st.expander("Δοκιμή με ενδεικτικά δεδομένα"):
-        st.caption("Μπορείτε να φορτώσετε ενδεικτικές πειραματικές μετρήσεις για να δείτε τη λειτουργία της εφαρμογής.")
-        if st.button("Φόρτωση ενδεικτικών δεδομένων", key="l6_load_sample"):
-            st.session_state["lab6_data"] = _sample_datasets()
-            st.session_state["l6_rotref"] = 31.0
-            st.session_state["l6_iref"] = 10.6
-            st.session_state["l6_pcav"] = -0.80
-            for ed_key in ("ed_l6_calib", "ed_l6_losses", "ed_l6_p1", "ed_l6_par", "ed_l6_ser", "ed_l6_dia", "ed_l6_gear"):
-                st.session_state.pop(ed_key, None)
-            st.session_state["lab6_out"] = None
-            st.session_state["lab6_ai_review"] = None
-            st.rerun()
+    if sample_data_bar("l6_load_sample"):
+        st.session_state["lab6_data"] = _sample_datasets()
+        st.session_state["l6_rotref"] = 31.0
+        st.session_state["l6_iref"] = 10.6
+        st.session_state["l6_pcav"] = -0.80
+        for ed_key in ("ed_l6_calib", "ed_l6_losses", "ed_l6_p1", "ed_l6_par", "ed_l6_ser", "ed_l6_dia", "ed_l6_gear"):
+            st.session_state.pop(ed_key, None)
+        st.session_state["lab6_calc_inputs"] = None
+        st.session_state["lab6_out"] = None
+        st.session_state["lab6_ai_review"] = None
+        st.rerun()
 
     # =========================================================================
     # Παράμετροι Πάγκου & Περιβάλλοντος
@@ -218,17 +246,18 @@ def render() -> dict | None:
         with c1:
             st.markdown("**Περιβάλλον & Ρευστά**")
             t_amb_c = st.number_input(
-                "Θερμοκρασία Tₐₘᵦ (°C)", value=20.0, step=0.5, key="l6_tamb"
+                "Θερμοκρασία Tₐₘᵦ (°C)", value=20.0, max_value=200.0, step=0.5, key="l6_tamb"
             )
             p_atm_pa = st.number_input(
-                "Ατμ. πίεση Pₐₜₘ (Pa)", value=101325.0, step=100.0, key="l6_patm"
+                "Ατμ. πίεση Pₐₜₘ (Pa)", value=101325.0, max_value=200000.0, step=100.0, key="l6_patm"
             )
             rho_water = st.number_input(
-                "Πυκνότητα νερού ρ (kg/m³)", value=998.2, step=0.5, key="l6_rhow"
+                "Πυκνότητα νερού ρ (kg/m³)", value=998.2, max_value=2000.0, step=0.5, key="l6_rhow"
             )
             mu_oil_pas = st.number_input(
                 "Ιξώδες λαδιού μ (Pa·s)",
                 value=0.40,
+                max_value=100.0,
                 step=0.05,
                 format="%.2f",
                 key="l6_muoil",
@@ -237,38 +266,40 @@ def render() -> dict | None:
         with c2:
             st.markdown("**Σταθμός Α (Αέρας)**")
             pipe_d_mm = st.number_input(
-                "Διάμετρος σωλήνα D (mm)", value=12.7, step=0.1, key="l6_piped"
+                "Διάμετρος σωλήνα D (mm)", value=12.7, max_value=500.0, step=0.1, key="l6_piped"
             )
             pipe_l_89_m = st.number_input(
-                "Μήκος τμήματος 8–9 L (m)", value=1.87, step=0.05, key="l6_pipel"
+                "Μήκος τμήματος 8–9 L (m)", value=1.87, max_value=100.0, step=0.05, key="l6_pipel"
             )
             rot_ref = st.number_input(
-                "Ένδειξη πλωτήρα απωλειών E", step=0.5, key="l6_rotref"
+                "Ένδειξη πλωτήρα απωλειών E", max_value=1000.0, step=0.5, key="l6_rotref"
             )
             orifice_ref_ma = st.number_input(
-                "Ρεύμα orifice απωλειών I (mA)", step=0.1, key="l6_iref"
+                "Ρεύμα orifice απωλειών I (mA)", max_value=100.0, step=0.1, key="l6_iref"
             )
             k_elbow_lit = st.number_input(
-                "Βιβλ. K γωνίας 90°", value=0.74, step=0.02, key="l6_kelbow"
+                "Βιβλ. K γωνίας 90°", value=0.74, max_value=50.0, step=0.02, key="l6_kelbow"
             )
 
         with c3:
             st.markdown("**Σταθμός Β (Φυγοκεντρικές)**")
             p_cav_bar = st.number_input(
                 "Πίεση σπηλαίωσης P𝒸ₐᵥ (bar)",
+                max_value=20.0,
                 step=0.05,
                 format="%.2f",
                 key="l6_pcav",
             )
             q1_max_lmin = st.number_input(
-                "Q₁,ₘₐₓ @ 100 (L/min)", value=16.0, step=0.5, key="l6_q1max"
+                "Q₁,ₘₐₓ @ 100 (L/min)", value=16.0, max_value=500.0, step=0.5, key="l6_q1max"
             )
             q2_max_lmin = st.number_input(
-                "Q₂,ₘₐₓ @ 250 (L/min)", value=21.2, step=0.5, key="l6_q2max"
+                "Q₂,ₘₐₓ @ 250 (L/min)", value=21.2, max_value=500.0, step=0.5, key="l6_q2max"
             )
             z_tank_m = st.number_input(
                 "Στάθμη δεξαμενής zₜₐₙₖ (m)",
                 value=-1.07,
+                max_value=50.0,
                 step=0.05,
                 format="%.2f",
                 key="l6_ztank",
@@ -276,6 +307,7 @@ def render() -> dict | None:
             dz_pump_m = st.number_input(
                 "Υψομ. διαφορά αντλίας Δz (m)",
                 value=0.59,
+                max_value=20.0,
                 step=0.05,
                 format="%.2f",
                 key="l6_dzp",
@@ -284,39 +316,35 @@ def render() -> dict | None:
         with c4:
             st.markdown("**Σταθμός Γ (Θετικής Εκτόπισης)**")
             gear_q_max = st.number_input(
-                "Qₘₐₓ γραναζωτής @ 100 (L/min)", value=10.8, step=0.2, key="l6_gqmax"
+                "Qₘₐₓ γραναζωτής @ 100 (L/min)", value=10.8, max_value=200.0, step=0.2, key="l6_gqmax"
             )
             gear_vd_in = st.number_input(
                 "Εκτόπισμα Vd (cm³/rev, 0=αυτόματο)",
                 value=0.0,
                 min_value=0.0,
+                max_value=1000.0,
                 step=1.0,
                 key="l6_gvd",
             )
             st.caption("Υπολογιστής όγκου δεξαμενής διαφραγματικής:")
             tank_d_cm = st.number_input(
-                "Διάμετρος δοχείου d (cm)", value=22.0, step=0.5, key="l6_td"
+                "Διάμετρος δοχείου d (cm)", value=22.0, max_value=200.0, step=0.5, key="l6_td"
             )
             tank_h_cm = st.number_input(
-                "Ύψος πλήρωσης h (cm)", value=23.0, step=0.5, key="l6_th"
+                "Ύψος πλήρωσης h (cm)", value=23.0, max_value=300.0, step=0.5, key="l6_th"
             )
             calc_v_lit = (
                 (math.pi * ((tank_d_cm / 100.0) ** 2) / 4.0)
                 * (tank_h_cm / 100.0)
                 * 1000.0
             )
-            st.info(f"Όγκος δοχείου: **{calc_v_lit:.2f} L**")
+            st.caption(f"Όγκος δοχείου: {calc_v_lit:.2f} L")
 
     # =========================================================================
     # Καρτέλες Εισαγωγής & Αποτελεσμάτων
     # =========================================================================
     tab_in, tab_a, tab_b, tab_c = st.tabs(
-        [
-            "1. Δεδομένα Μετρήσεων",
-            "2. Σταθμός Α (Αέρας)",
-            "3. Σταθμός Β (Φυγοκεντρικές)",
-            "4. Σταθμός Γ (Θετ. Εκτόπισης)",
-        ]
+        ["Εισαγωγή", "Σταθμός Α", "Σταθμός Β", "Σταθμός Γ"]
     )
 
     data = st.session_state["lab6_data"]
@@ -329,7 +357,7 @@ def render() -> dict | None:
             st.session_state.pop("ed_l6_dia", None)
             st.rerun()
 
-        st.subheader("Σταθμός Α — Βαθμονόμηση & Απώλειες")
+        section_title("Σταθμός Α: βαθμονόμηση και απώλειες")
         col_a1, col_a2 = st.columns(2)
         with col_a1:
             st.caption("Α.1 Βαθμονόμηση Ροομέτρων Πλωτήρα & Διαφράγματος")
@@ -369,7 +397,7 @@ def render() -> dict | None:
                 },
             )
 
-        st.subheader("Σταθμός Β — Φυγοκεντρικές Αντλίες (bar)")
+        section_title("Σταθμός Β: φυγοκεντρικές αντλίες")
         st.caption("Β.1 Αντλία 1 μόνη της")
         pump1_ed = st.data_editor(
             data["pump1"],
@@ -425,7 +453,7 @@ def render() -> dict | None:
                 key="ed_l6_ser",
             )
 
-        st.subheader("Σταθμός Γ — Αντλίες Θετικής Εκτόπισης")
+        section_title("Σταθμός Γ: αντλίες θετικής εκτόπισης")
         col_c1, col_c2 = st.columns(2)
         with col_c1:
             st.caption("Γ.1 Αντλία Διαφράγματος Διπλής Δράσης")
@@ -458,55 +486,54 @@ def render() -> dict | None:
                 key="ed_l6_gear",
             )
 
-    # =========================================================================
-    # Έλεγχος ύπαρξης δεδομένων & Εκτέλεση Υπολογισμών Backend
-    # =========================================================================
-    if not _has_valid_lab6_data(calib_ed, losses_ed, pump1_ed, par_ed, ser_ed, dia_ed, gear_ed):
-        st.session_state["lab6_out"] = None
-        msg = "Εισάγετε τις πειραματικές σας μετρήσεις στους παραπάνω πίνακες για να εκτελεστούν οι υπολογισμοί."
+    if st.button("Εκτέλεση Υπολογισμών (Άσκηση 6)", type="primary", use_container_width=True):
+        st.session_state["lab6_ai_review"] = None
+        if not _has_valid_lab6_data(calib_ed, losses_ed, pump1_ed, par_ed, ser_ed, dia_ed, gear_ed):
+            st.session_state["lab6_calc_inputs"] = None
+            st.session_state["lab6_out"] = None
+        else:
+            st.session_state["lab6_calc_inputs"] = {
+                "calib": calib_ed.copy(),
+                "losses": losses_ed.copy(),
+                "pump1": pump1_ed.copy(),
+                "parallel": par_ed.copy(),
+                "series": ser_ed.copy(),
+                "diaphragm": dia_ed.copy(),
+                "gear": gear_ed.copy(),
+                "rot_ref": rot_ref,
+                "orifice_ref_ma": orifice_ref_ma,
+                "k_elbow_lit": k_elbow_lit,
+                "p_cav_bar": p_cav_bar,
+                "q1_max_lmin": q1_max_lmin,
+                "q2_max_lmin": q2_max_lmin,
+                "z_tank_m": z_tank_m,
+                "dz_pump_m": dz_pump_m,
+                "gear_q_max": gear_q_max,
+                "gear_vd_in": gear_vd_in,
+                "t_amb_c": t_amb_c,
+                "p_atm_pa": p_atm_pa,
+                "pipe_d_mm": pipe_d_mm,
+                "pipe_l_89_m": pipe_l_89_m,
+                "rho_water": rho_water,
+                "mu_oil_pas": mu_oil_pas,
+            }
+
+    snap = st.session_state.get("lab6_calc_inputs")
+    if not snap:
+        msg = "Εισάγετε τις πειραματικές σας μετρήσεις και πατήστε Εκτέλεση Υπολογισμών."
         for tab in (tab_a, tab_b, tab_c):
             with tab:
-                st.info(msg)
-        st.info(msg)
+                empty_state(msg)
         return None
 
     try:
-        lab = Lab6FluidPumps(
-            calib_df=calib_ed,
-            losses_df=losses_ed,
-            rotameter_ref_reading=rot_ref,
-            orifice_ref_ma=orifice_ref_ma,
-            k_elbow_lit=k_elbow_lit,
-            pump1_df=pump1_ed,
-            parallel_df=par_ed,
-            series_df=ser_ed,
-            p_cav_bar=p_cav_bar,
-            q1_max_lmin=q1_max_lmin,
-            q2_max_lmin=q2_max_lmin,
-            z_tank_m=z_tank_m,
-            dz_pump_m=dz_pump_m,
-            diaphragm_df=dia_ed,
-            gear_df=gear_ed,
-            gear_q_max_lmin=gear_q_max,
-            gear_vd_cm3_rev=gear_vd_in if gear_vd_in > 0 else None,
-            t_amb_c=t_amb_c,
-            p_atm_pa=p_atm_pa,
-            pipe_d_m=pipe_d_mm / 1000.0,
-            pipe_l_89_m=pipe_l_89_m,
-            rho_water=rho_water,
-            mu_oil_pas=mu_oil_pas,
-        )
+        lab = lab6_from_inputs(snap)
     except (ValueError, KeyError, TypeError, ZeroDivisionError) as exc:
+        st.session_state["lab6_out"] = None
         st.error(f"Σφάλμα κατά την επεξεργασία των δεδομένων: {exc}")
         return None
 
-    warnings = lab.validate_physical_bounds()
-    if warnings:
-        with st.expander(
-            f"Έλεγχοι Ποιότητας & Ανωμαλιών Δεδομένων ({len(warnings)})", expanded=True
-        ):
-            for w in warnings:
-                st.warning(w)
+    warnings_block(lab.validate_physical_bounds())
 
     # =========================================================================
     # Tab 2: Σταθμός Α
@@ -516,19 +543,12 @@ def render() -> dict | None:
         ds = lab.darcy_summary
         f_cal = lab.calib_fits
 
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric(
-            "Αντιπρ. Παροχή Q_rep",
-            f"{fc['Q_rep_Ls']:.3f} L/s",
-            f"u = {fc['u_rep_ms']:.2f} m/s",
-        )
-        m2.metric("Αριθμός Reynolds", f"{ds['Re']:.0f}", ds["regime"])
-        m3.metric(
-            "f_D Πειραματικό (100%)",
-            f"{ds['f_D_exp']:.5f}",
-            f"Moody: {ds['f_D_moody']:.5f}",
-        )
-        m4.metric("Εκθέτης Orifice n", f"{f_cal['n_or']:.3f}", "Θεωρ. n ≈ 0.500")
+        kpi_row([
+            {"label": "Αντιπροσωπευτική παροχή", "value": f"{fc['Q_rep_Ls']:.3f} L/s", "delta": f"u = {fc['u_rep_ms']:.2f} m/s"},
+            {"label": "Αριθμός Reynolds", "value": f"{ds['Re']:.0f}", "delta": ds["regime"]},
+            {"label": "fD πειραματικό (100%)", "value": f"{ds['f_D_exp']:.5f}", "delta": f"Moody: {ds['f_D_moody']:.5f}"},
+            {"label": "Εκθέτης orifice n", "value": f"{f_cal['n_or']:.3f}", "delta": "Θεωρ. n ≈ 0.500"},
+        ])
 
         st.markdown(
             f"**Εξισώσεις Βαθμονόμησης:**  \n"
@@ -559,38 +579,29 @@ def render() -> dict | None:
     # =========================================================================
     with tab_b:
         cav = lab.cavitation_res
-        b1, b2, b3, b4 = st.columns(4)
-        b1.metric(
-            "NPSH_A Σπηλαίωσης",
-            f"{cav['NPSH_A_cav_m']:.2f} m",
-            f"P_cav = {cav['P_cav_gauge_bar']:.2f} bar",
-        )
+        station_b_kpis = [
+            {"label": "NPSH σπηλαίωσης", "value": f"{cav['NPSH_A_cav_m']:.2f} m", "delta": f"Pcav = {cav['P_cav_gauge_bar']:.2f} bar"},
+        ]
         if not lab.pump1_res_df.empty:
-            b2.metric(
-                "Μέγιστο H_P (1 Αντλία)", f"{lab.pump1_res_df['H_P_m'].max():.2f} m"
-            )
-            b3.metric(
-                "Μέγιστη Ισχύς Ẇ_h (1 Αντλία)",
-                f"{lab.pump1_res_df['W_h_W'].max():.1f} W",
-            )
+            station_b_kpis.append({"label": "Μέγιστο H (1 αντλία)", "value": f"{lab.pump1_res_df['H_P_m'].max():.2f} m"})
+            station_b_kpis.append({"label": "Μέγιστη ισχύς (1 αντλία)", "value": f"{lab.pump1_res_df['W_h_W'].max():.1f} W"})
         if not lab.series_res_df.empty:
-            b4.metric(
-                "Μέγιστο H_P (Σε Σειρά)", f"{lab.series_res_df['H_P_m'].max():.2f} m"
-            )
+            station_b_kpis.append({"label": "Μέγιστο H (σε σειρά)", "value": f"{lab.series_res_df['H_P_m'].max():.2f} m"})
+        kpi_row(station_b_kpis)
 
-        st.subheader("Αντλία 1 (Μονή Λειτουργία)")
+        section_title("Αντλία 1 (μονή λειτουργία)")
         st.dataframe(
             lab.pump1_res_df.round(3), use_container_width=True, hide_index=True
         )
 
         col_sb1, col_sb2 = st.columns(2)
         with col_sb1:
-            st.subheader("Παράλληλη Σύνδεση")
+            section_title("Παράλληλη σύνδεση")
             st.dataframe(
                 lab.parallel_res_df.round(3), use_container_width=True, hide_index=True
             )
         with col_sb2:
-            st.subheader("Σύνδεση σε Σειρά")
+            section_title("Σύνδεση σε σειρά")
             st.dataframe(
                 lab.series_res_df.round(3), use_container_width=True, hide_index=True
             )
@@ -605,32 +616,31 @@ def render() -> dict | None:
     # Tab 4: Σταθμός Γ
     # =========================================================================
     with tab_c:
-        c_m1, c_m2, c_m3 = st.columns(3)
         vd_label = "εκτιμώμενο" if lab.gear_vd_estimated else "ονομαστικό"
-        c_m1.metric(
-            f"Εκτόπισμα Γραναζωτής V_d ({vd_label})",
-            f"{lab.gear_vd_cm3_rev:.2f} cm³/rev",
-        )
+        station_c_kpis = [
+            {"label": f"Εκτόπισμα γραναζωτής ({vd_label})", "value": f"{lab.gear_vd_cm3_rev:.2f} cm³/rev"},
+        ]
         if not lab.gear_res_df.empty:
-            c_m2.metric(
-                "Μέσος Βαθμός Απόδοσης η_v",
-                f"{lab.gear_res_df['eta_v'].mean() * 100.0:.1f} %",
-            )
+            station_c_kpis.append({
+                "label": "Μέσος ογκομετρικός βαθμός απόδοσης",
+                "value": f"{lab.gear_res_df['eta_v'].mean() * 100.0:.1f} %",
+            })
         if (
             not lab.diaphragm_res_df.empty
             and lab.diaphragm_res_df["Q1_Lmin"].notna().any()
         ):
-            c_m3.metric(
-                "Μέγιστη Παροχή Διαφραγματικής",
-                f"{lab.diaphragm_res_df['Q1_Lmin'].max():.2f} L/min",
-            )
+            station_c_kpis.append({
+                "label": "Μέγιστη παροχή διαφραγματικής",
+                "value": f"{lab.diaphragm_res_df['Q1_Lmin'].max():.2f} L/min",
+            })
+        kpi_row(station_c_kpis)
 
-        st.subheader("Αντλία Διαφράγματος Διπλής Δράσης")
+        section_title("Αντλία διαφράγματος διπλής δράσης")
         st.dataframe(
             lab.diaphragm_res_df.round(3), use_container_width=True, hide_index=True
         )
 
-        st.subheader("Γραναζωτή Αντλία Λαδιού (SAE 90)")
+        section_title("Γραναζωτή αντλία λαδιού (SAE 90)")
         st.dataframe(
             lab.gear_res_df.round(3), use_container_width=True, hide_index=True
         )

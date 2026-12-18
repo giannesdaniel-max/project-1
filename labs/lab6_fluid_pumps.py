@@ -12,12 +12,13 @@ from docx.shared import Inches
 
 from utils.docx_equations import add_word_equation
 from utils.docx_helpers import (
+    ReportCaptions,
     add_formatted_heading,
     add_formatted_paragraph,
     add_styled_table,
     create_lab_document,
 )
-from utils.security import validate_dataframe_bounds
+from utils.security import enforce_dataframe_row_limit, validate_dataframe_bounds
 
 
 def get_air_properties(t_celsius: float, p_atm_pa: float) -> dict[str, float]:
@@ -171,6 +172,17 @@ class Lab6FluidPumps:
         self.mu_oil_pas = float(mu_oil_pas)
         self.rho_oil = float(rho_oil)
         self.g = float(g)
+
+        for df, name in (
+            (self.calib_df, "Σταθμός Α - Βαθμονόμηση"),
+            (self.losses_df, "Σταθμός Α - Απώλειες"),
+            (self.pump1_df, "Σταθμός Β - Αντλία 1"),
+            (self.parallel_df, "Σταθμός Β - Παράλληλα"),
+            (self.series_df, "Σταθμός Β - Σε Σειρά"),
+            (self.diaphragm_df, "Σταθμός Γ - Διαφραγματική"),
+            (self.gear_df, "Σταθμός Γ - Γραναζωτή"),
+        ):
+            enforce_dataframe_row_limit(df, table_name=name)
 
         self.air_props = get_air_properties(self.t_amb_c, self.p_atm_pa)
         self.pv_water_pa = get_water_vapor_pressure(self.t_amb_c)
@@ -976,7 +988,7 @@ class Lab6FluidPumps:
     # =========================================================================
     # 10 Διαγράμματα (Ενότητες 5.1 – 5.5 του οδηγού)
     # =========================================================================
-    def plot_station_a_rotameter(self):
+    def plot_station_a_rotameter(self, show_title: bool = True):
         fig, ax = plt.subplots(figsize=(7.0, 4.3), dpi=150)
         df = (
             self.calib_res_df.dropna(subset=["E_rot", "Q_Ls"])
@@ -994,17 +1006,18 @@ class Lab6FluidPumps:
                 f["a_rot"] * e_line + f["b_rot"],
                 "--",
                 linewidth=2,
-                label=f"Q = {f['a_rot']:.4f}·E {f['b_rot']:+.4f} (R²={f['r2_rot']:.4f})",
+                label=rf"$Q = {f['a_rot']:.4f}\cdot E {f['b_rot']:+.4f}$ ($R^2$={f['r2_rot']:.4f})",
             )
-        ax.set_xlabel("Ένδειξη Ροομέτρου Πλωτήρα E [-]")
-        ax.set_ylabel("Ογκομετρική Παροχή Q [L/s]")
-        ax.set_title("5.1.1 Καμπύλη Βαθμονόμησης Ροομέτρου Πλωτήρα")
+        ax.set_xlabel("Ένδειξη ροομέτρου πλωτήρα E [-]")
+        ax.set_ylabel("Ογκομετρική παροχή Q [L/s]")
+        if show_title:
+            ax.set_title("5.1.1 Καμπύλη βαθμονόμησης ροομέτρου πλωτήρα")
         ax.grid(True, linestyle="--", alpha=0.5)
         ax.legend()
         fig.tight_layout()
         return fig
 
-    def plot_station_a_orifice(self):
+    def plot_station_a_orifice(self, show_title: bool = True):
         fig, ax = plt.subplots(figsize=(7.0, 4.3), dpi=150)
         df = self.calib_res_df
         f = self.calib_fits
@@ -1027,17 +1040,18 @@ class Lab6FluidPumps:
                 "-",
                 linewidth=2,
                 color="firebrick",
-                label=f"Q = {f['a_or'] * 1e3:.4f}·ΔP^{f['n_or']:.4f} L/s (R²={f['r2_or']:.4f})",
+                label=rf"$Q = {f['a_or'] * 1e3:.4f}\cdot\Delta P^{{{f['n_or']:.4f}}}$ L/s ($R^2$={f['r2_or']:.4f})",
             )
-        ax.set_xlabel("Διαφορά Πίεσης Διαφράγματος ΔP₃₋₄ [Pa]")
-        ax.set_ylabel("Ογκομετρική Παροχή Q [L/s]")
-        ax.set_title("5.1.2α Καμπύλη Βαθμονόμησης Διαφράγματος Q(ΔP)")
+        ax.set_xlabel(r"Διαφορά πίεσης διαφράγματος $\Delta P_{3-4}$ [Pa]")
+        ax.set_ylabel("Ογκομετρική παροχή Q [L/s]")
+        if show_title:
+            ax.set_title(r"5.1.2α Καμπύλη βαθμονόμησης διαφράγματος $Q(\Delta P)$")
         ax.grid(True, linestyle="--", alpha=0.5)
         ax.legend()
         fig.tight_layout()
         return fig
 
-    def plot_station_a_orifice_q2(self):
+    def plot_station_a_orifice_q2(self, show_title: bool = True):
         fig, ax = plt.subplots(figsize=(7.0, 4.3), dpi=150)
         df = self.calib_res_df
         f = self.calib_fits
@@ -1049,7 +1063,7 @@ class Lab6FluidPumps:
                 "d",
                 markersize=7,
                 color="teal",
-                label="Πειραματικά σημεία (Q²)",
+                label=r"Πειραματικά σημεία ($Q^2$)",
             )
             dp_grid = np.linspace(df["dP_34_Pa"].min(), df["dP_34_Pa"].max(), 50)
             ax.plot(
@@ -1058,17 +1072,18 @@ class Lab6FluidPumps:
                 "--",
                 linewidth=2,
                 color="darkslategray",
-                label=f"Q² = {f['m_q2']:.4f}·ΔP {f['c_q2']:+.4f} (R²={f['r2_q2']:.4f})",
+                label=rf"$Q^2 = {f['m_q2']:.4f}\cdot\Delta P {f['c_q2']:+.4f}$ ($R^2$={f['r2_q2']:.4f})",
             )
-        ax.set_xlabel("Διαφορά Πίεσης Διαφράγματος ΔP₃₋₄ [Pa]")
-        ax.set_ylabel("Τετράγωνο Παροχής Q² [(L/s)²]")
-        ax.set_title("5.1.2β Έλεγχος Γραμμικότητας Διαφράγματος Q²(ΔP)")
+        ax.set_xlabel(r"Διαφορά πίεσης διαφράγματος $\Delta P_{3-4}$ [Pa]")
+        ax.set_ylabel(r"Τετράγωνο παροχής $Q^2$ [(L/s)$^2$]")
+        if show_title:
+            ax.set_title(r"5.1.2β Έλεγχος γραμμικότητας διαφράγματος $Q^2(\Delta P)$")
         ax.grid(True, linestyle="--", alpha=0.5)
         ax.legend()
         fig.tight_layout()
         return fig
 
-    def plot_station_a_current(self):
+    def plot_station_a_current(self, show_title: bool = True):
         fig, ax = plt.subplots(figsize=(7.0, 4.3), dpi=150)
         df = self.calib_res_df
         f = self.calib_fits
@@ -1088,17 +1103,18 @@ class Lab6FluidPumps:
                 "--",
                 linewidth=2,
                 color="darkgreen",
-                label=f"Q = {f['a_i']:.4f}·I {f['b_i']:+.4f} (R²={f['r2_i']:.4f})",
+                label=rf"$Q = {f['a_i']:.4f}\cdot I {f['b_i']:+.4f}$ ($R^2$={f['r2_i']:.4f})",
             )
-        ax.set_xlabel("Ηλεκτρικό Σήμα Μετατροπέα I [mA]")
-        ax.set_ylabel("Ογκομετρική Παροχή Q [L/s]")
-        ax.set_title("5.1.2γ Βαθμονόμηση Ηλεκτρικού Σήματος Μετατροπέα Q(I)")
+        ax.set_xlabel("Ηλεκτρικό σήμα μετατροπέα I [mA]")
+        ax.set_ylabel("Ογκομετρική παροχή Q [L/s]")
+        if show_title:
+            ax.set_title(r"5.1.2γ Βαθμονόμηση ηλεκτρικού σήματος μετατροπέα $Q(I)$")
         ax.grid(True, linestyle="--", alpha=0.5)
         ax.legend()
         fig.tight_layout()
         return fig
 
-    def plot_station_a_valve_b(self):
+    def plot_station_a_valve_b(self, show_title: bool = True):
         fig, ax = plt.subplots(figsize=(7.0, 4.3), dpi=150)
         df = self.losses_res_df.sort_values("valve_opening_pct")
         if not df.empty:
@@ -1110,14 +1126,15 @@ class Lab6FluidPumps:
                 markersize=7,
                 color="purple",
             )
-        ax.set_xlabel("Άνοιγμα Βάνας Β [%]")
-        ax.set_ylabel("Συντελεστής Τοπικής Απώλειας K_B [-]")
-        ax.set_title("5.2.1 Μεταβολή Συντελεστή Απωλειών K_B με το Άνοιγμα της Βάνας")
+        ax.set_xlabel("Άνοιγμα βάνας B [%]")
+        ax.set_ylabel(r"Συντελεστής τοπικής απώλειας $K_B$ [-]")
+        if show_title:
+            ax.set_title(r"5.2.1 Μεταβολή του συντελεστή απωλειών $K_B$ με το άνοιγμα της βάνας")
         ax.grid(True, linestyle="--", alpha=0.5)
         fig.tight_layout()
         return fig
 
-    def plot_station_b_characteristics(self):
+    def plot_station_b_characteristics(self, show_title: bool = True):
         fig, ax = plt.subplots(figsize=(7.3, 4.7), dpi=150)
         pf = self.pump_fits
         if not self.pump1_res_df.empty:
@@ -1139,7 +1156,7 @@ class Lab6FluidPumps:
                 "-",
                 linewidth=2,
                 color="tab:blue",
-                label="Προσαρμογή Αντλίας 1 (H₀ - K·Q²)",
+                label=r"Προσαρμογή αντλίας 1 ($H_0 - K\cdot Q^2$)",
             )
             ax.plot(
                 q_grid,
@@ -1147,7 +1164,7 @@ class Lab6FluidPumps:
                 ":",
                 linewidth=1.4,
                 color="tab:green",
-                label="Θεωρ. Σε Σειρά (2·H₁)",
+                label=r"Θεωρ. σε σειρά ($2\cdot H_1$)",
             )
             ax.plot(
                 2.0 * q_grid,
@@ -1155,7 +1172,7 @@ class Lab6FluidPumps:
                 ":",
                 linewidth=1.4,
                 color="darkorange",
-                label="Θεωρ. Παράλληλα (2·Q₁)",
+                label=r"Θεωρ. παράλληλα ($2\cdot Q_1$)",
             )
 
         if not self.parallel_res_df.empty:
@@ -1198,15 +1215,16 @@ class Lab6FluidPumps:
                 label="Προσαρμογή Σε Σειρά",
             )
 
-        ax.set_xlabel("Ογκομετρική Παροχή Q [L/min]")
-        ax.set_ylabel("Μανομετρικό Ύψος H_P [m]")
-        ax.set_title("5.3.5 Χαρακτηριστικές Καμπύλες H(Q) Φυγοκεντρικών Αντλιών")
+        ax.set_xlabel("Ογκομετρική παροχή Q [L/min]")
+        ax.set_ylabel(r"Μανομετρικό ύψος $H_P$ [m]")
+        if show_title:
+            ax.set_title(r"5.3.5 Χαρακτηριστικές καμπύλες $H(Q)$ φυγοκεντρικών αντλιών")
         ax.grid(True, linestyle="--", alpha=0.5)
         ax.legend(fontsize=8.0, ncol=2)
         fig.tight_layout()
         return fig
 
-    def plot_station_b_power(self):
+    def plot_station_b_power(self, show_title: bool = True):
         fig, ax = plt.subplots(figsize=(7.0, 4.3), dpi=150)
         if not self.pump1_res_df.empty:
             df1 = self.pump1_res_df.sort_values("Q_Lmin")
@@ -1219,15 +1237,16 @@ class Lab6FluidPumps:
         if not self.series_res_df.empty:
             dfs = self.series_res_df.sort_values("Q_Lmin")
             ax.plot(dfs["Q_Lmin"], dfs["W_h_W"], "^-", linewidth=2, label="Σε Σειρά")
-        ax.set_xlabel("Ογκομετρική Παροχή Q [L/min]")
-        ax.set_ylabel("Ωφέλιμη Υδραυλική Ισχύς Ẇ_h [W]")
-        ax.set_title("5.3.4 Ωφέλιμη Υδραυλική Ισχύς Ẇ_h συναρτήσει της Παροχής")
+        ax.set_xlabel("Ογκομετρική παροχή Q [L/min]")
+        ax.set_ylabel(r"Ωφέλιμη υδραυλική ισχύς $\dot{W}_h$ [W]")
+        if show_title:
+            ax.set_title(r"5.3.4 Ωφέλιμη υδραυλική ισχύς $\dot{W}_h$ συναρτήσει της παροχής")
         ax.grid(True, linestyle="--", alpha=0.5)
         ax.legend()
         fig.tight_layout()
         return fig
 
-    def plot_station_c_diaphragm(self):
+    def plot_station_c_diaphragm(self, show_title: bool = True):
         fig, ax = plt.subplots(figsize=(7.0, 4.3), dpi=150)
         df = self.diaphragm_res_df
         if not df.empty:
@@ -1239,7 +1258,7 @@ class Lab6FluidPumps:
                     "o-",
                     linewidth=2,
                     markersize=7,
-                    label="Αγωγός 1 (Q₁)",
+                    label=r"Αγωγός 1 ($Q_1$)",
                 )
             valid2 = df.dropna(subset=["Q2_Lmin"])
             if not valid2.empty:
@@ -1249,17 +1268,18 @@ class Lab6FluidPumps:
                     "s-",
                     linewidth=2,
                     markersize=7,
-                    label="Αγωγός 2 (Q₂)",
+                    label=r"Αγωγός 2 ($Q_2$)",
                 )
-        ax.set_xlabel("Πίεση Αέρα Οδήγησης P_air [bar]")
-        ax.set_ylabel("Παροχή Νερού Q [L/min]")
-        ax.set_title("5.4 Αντλία Διαφράγματος: Παροχή Q συναρτήσει P_air")
+        ax.set_xlabel(r"Πίεση αέρα οδήγησης $P_{air}$ [bar]")
+        ax.set_ylabel("Παροχή νερού Q [L/min]")
+        if show_title:
+            ax.set_title(r"5.4 Αντλία διαφράγματος: παροχή $Q$ συναρτήσει $P_{air}$")
         ax.grid(True, linestyle="--", alpha=0.5)
         ax.legend()
         fig.tight_layout()
         return fig
 
-    def plot_station_c_gear_p_vs_q(self):
+    def plot_station_c_gear_p_vs_q(self, show_title: bool = True):
         fig, ax = plt.subplots(figsize=(7.0, 4.3), dpi=150)
         df = self.gear_res_df
         for line_id, marker, label in [
@@ -1276,15 +1296,16 @@ class Lab6FluidPumps:
                     markersize=7,
                     label=label,
                 )
-        ax.set_xlabel("Παροχή Λαδιού Q [L/min]")
-        ax.set_ylabel("Πίεση Εξόδου P_out [bar]")
-        ax.set_title("5.5.1 Γραναζωτή Αντλία: Πίεση Εξόδου P_out συναρτήσει Παροχής")
+        ax.set_xlabel("Παροχή λαδιού Q [L/min]")
+        ax.set_ylabel(r"Πίεση εξόδου $P_{out}$ [bar]")
+        if show_title:
+            ax.set_title(r"5.5.1 Γραναζωτή αντλία: πίεση εξόδου $P_{out}$ συναρτήσει παροχής")
         ax.grid(True, linestyle="--", alpha=0.5)
         ax.legend()
         fig.tight_layout()
         return fig
 
-    def plot_station_c_gear_q_vs_n(self):
+    def plot_station_c_gear_q_vs_n(self, show_title: bool = True):
         fig, ax = plt.subplots(figsize=(7.0, 4.3), dpi=150)
         df = self.gear_res_df
         for line_id, marker, label in [
@@ -1310,11 +1331,12 @@ class Lab6FluidPumps:
                 q_th_grid,
                 "k--",
                 linewidth=1.8,
-                label=f"Θεωρητική Q_th = V_d·N (V_d={self.gear_vd_cm3_rev:.1f} cm³/rev, {tag})",
+                label=rf"Θεωρητική $Q_{{th}} = V_d\cdot N$ ($V_d$={self.gear_vd_cm3_rev:.1f} cm$^3$/rev, {tag})",
             )
-        ax.set_xlabel("Συχνότητα Περιστροφής N [rpm]")
-        ax.set_ylabel("Παροχή Λαδιού Q [L/min]")
-        ax.set_title("5.5.2 Γραναζωτή Αντλία: Παροχή Q συναρτήσει Στροφών N")
+        ax.set_xlabel("Συχνότητα περιστροφής N [rpm]")
+        ax.set_ylabel("Παροχή λαδιού Q [L/min]")
+        if show_title:
+            ax.set_title("5.5.2 Γραναζωτή αντλία: παροχή Q συναρτήσει στροφών N")
         ax.grid(True, linestyle="--", alpha=0.5)
         ax.legend()
         fig.tight_layout()
@@ -1382,18 +1404,20 @@ class Lab6FluidPumps:
     # =========================================================================
     # Εξαγωγή Αναφοράς Word (.docx)
     # =========================================================================
-    def _embed_figure(self, doc, fig_fn) -> None:
-        fig = fig_fn()
+    def _embed_figure(self, doc, fig_fn, caption: str, caps: ReportCaptions) -> None:
+        fig = fig_fn(show_title=False)
         buf = io.BytesIO()
         fig.savefig(buf, format="png", dpi=180)
         plt.close(fig)
         buf.seek(0)
         doc.add_picture(buf, width=Inches(6.0))
+        caps.figure(doc, caption)
 
     def generate_docx(self) -> io.BytesIO:
         doc = create_lab_document(
             "Εργαστηριακή Άσκηση 6: Μετρήσεις Μηχανικής Ρευστών και Αντλίες"
         )
+        caps = ReportCaptions()
 
         # Ενότητα 5.1
         add_formatted_heading(
@@ -1456,15 +1480,16 @@ class Lab6FluidPumps:
                     "Re (-)": self.calib_res_df["Re"].round(0),
                 }
             )
+            caps.table(doc, "Βαθμονόμηση ροομέτρων")
             add_styled_table(doc, t_cal)
 
-        for fig_fn in (
-            self.plot_station_a_rotameter,
-            self.plot_station_a_orifice,
-            self.plot_station_a_orifice_q2,
-            self.plot_station_a_current,
+        for fig_fn, caption in (
+            (self.plot_station_a_rotameter, "Καμπύλη βαθμονόμησης ροομέτρου πλωτήρα"),
+            (self.plot_station_a_orifice, "Καμπύλη βαθμονόμησης διαφράγματος"),
+            (self.plot_station_a_orifice_q2, "Έλεγχος γραμμικότητας διαφράγματος"),
+            (self.plot_station_a_current, "Βαθμονόμηση ηλεκτρικού σήματος μετατροπέα"),
         ):
-            self._embed_figure(doc, fig_fn)
+            self._embed_figure(doc, fig_fn, caption, caps)
 
         # Ενότητα 5.2
         add_formatted_heading(
@@ -1520,8 +1545,9 @@ class Lab6FluidPumps:
                     "f_D (-)": self.losses_res_df["f_D"].round(5),
                 }
             )
+            caps.table(doc, "Τοπικές απώλειες και συντελεστής Darcy")
             add_styled_table(doc, t_loss)
-        self._embed_figure(doc, self.plot_station_a_valve_b)
+        self._embed_figure(doc, self.plot_station_a_valve_b, "Συντελεστής απωλειών βάνας", caps)
 
         # Ενότητα 5.3
         add_formatted_heading(
@@ -1562,6 +1588,7 @@ class Lab6FluidPumps:
                     "Ẇ_h (W)": self.pump1_res_df["W_h_W"].round(1),
                 }
             )
+            caps.table(doc, "Αντλία 1, μονή λειτουργία")
             add_styled_table(doc, t_p1)
 
         if not self.parallel_res_df.empty:
@@ -1580,6 +1607,7 @@ class Lab6FluidPumps:
                     "Ẇ_h (W)": self.parallel_res_df["W_h_W"].round(1),
                 }
             )
+            caps.table(doc, "Παράλληλη σύνδεση αντλιών")
             add_styled_table(doc, t_par)
 
         if not self.series_res_df.empty:
@@ -1597,10 +1625,11 @@ class Lab6FluidPumps:
                     "Ẇ_h (W)": self.series_res_df["W_h_W"].round(1),
                 }
             )
+            caps.table(doc, "Σύνδεση αντλιών σε σειρά")
             add_styled_table(doc, t_ser)
 
-        for fig_fn in (self.plot_station_b_characteristics, self.plot_station_b_power):
-            self._embed_figure(doc, fig_fn)
+        self._embed_figure(doc, self.plot_station_b_characteristics, "Χαρακτηριστικές καμπύλες φυγοκεντρικών αντλιών", caps)
+        self._embed_figure(doc, self.plot_station_b_power, "Ωφέλιμη υδραυλική ισχύς συναρτήσει της παροχής", caps)
 
         # Ενότητα 5.4
         add_formatted_heading(
@@ -1616,8 +1645,9 @@ class Lab6FluidPumps:
                     "Q₂ (L/min)": self.diaphragm_res_df["Q2_Lmin"].round(2),
                 }
             )
+            caps.table(doc, "Αντλία διαφράγματος διπλής δράσης")
             add_styled_table(doc, t_dia)
-        self._embed_figure(doc, self.plot_station_c_diaphragm)
+        self._embed_figure(doc, self.plot_station_c_diaphragm, "Παροχή αντλίας διαφράγματος συναρτήσει της πίεσης αέρα", caps)
 
         # Ενότητα 5.5
         add_formatted_heading(
@@ -1636,13 +1666,11 @@ class Lab6FluidPumps:
                     "η_v (%)": (self.gear_res_df["eta_v"] * 100.0).round(1),
                 }
             )
+            caps.table(doc, "Γραναζωτή αντλία λαδιού")
             add_styled_table(doc, t_gear)
 
-        for fig_fn in (
-            self.plot_station_c_gear_p_vs_q,
-            self.plot_station_c_gear_q_vs_n,
-        ):
-            self._embed_figure(doc, fig_fn)
+        self._embed_figure(doc, self.plot_station_c_gear_p_vs_q, "Πίεση εξόδου γραναζωτής αντλίας συναρτήσει παροχής", caps)
+        self._embed_figure(doc, self.plot_station_c_gear_q_vs_n, "Παροχή γραναζωτής αντλίας συναρτήσει στροφών", caps)
 
         # Παράρτημα
         doc.add_page_break()
