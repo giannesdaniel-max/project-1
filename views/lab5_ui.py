@@ -4,6 +4,7 @@ import streamlit as st
 
 from labs.lab5_heat_exchanger import HeatExchangerFinalReport
 from utils.security import dataframe_row_limit_errors
+from views.ui_common import empty_state, kpi_row, lab_header, sample_data_bar, section_title, warnings_block
 
 
 def _zero_trans_df() -> pd.DataFrame:
@@ -73,16 +74,14 @@ def _render_fig(fig) -> None:
 
 
 def render():
-    st.header("Άσκηση 5: Εναλλάκτης Θερμότητας (Κελύφους–Αυλών 1-2)")
+    lab_header("5", "Εναλλάκτης θερμότητας", "Κέλυφος-αυλοί 1-2, μεταβατική και μόνιμη κατάσταση.")
 
     if "lab5_trans_df" not in st.session_state:
         st.session_state["lab5_trans_df"] = _zero_trans_df()
     if "lab5_steady_df" not in st.session_state:
         st.session_state["lab5_steady_df"] = _zero_steady_df()
 
-    with st.expander("Δοκιμή με ενδεικτικά δεδομένα"):
-        st.caption("Μπορείτε να φορτώσετε ενδεικτικές πειραματικές μετρήσεις για να δείτε τη λειτουργία της εφαρμογής.")
-        if st.button("Φόρτωση ενδεικτικών δεδομένων", key="l5_load_sample"):
+    if sample_data_bar("l5_load_sample"):
             st.session_state["lab5_trans_df"] = _sample_trans_df()
             st.session_state["lab5_steady_df"] = _sample_steady_df()
             st.session_state.pop("lab5_trans_ed", None)
@@ -105,18 +104,19 @@ def render():
         k_wall_imp = c7.number_input("Αγωγιμότητα αυλών k (Btu/ft·hr·°F)", value=15.0, min_value=0.1, max_value=10000.0, step=0.5)
         pitch_type = c8.selectbox("Διάταξη αυλών", ["Τριγωνική (Triangular)", "Τετραγωνική (Square)"])
 
-        c9, c10, c11, c12, c13, c14 = st.columns(6)
+        c9, c10, c11, c12 = st.columns(4)
         n1 = c9.number_input("Πλήθος αυλών #1", value=4, min_value=0, max_value=10000, step=1)
         L1_cm = c10.number_input("Μήκος #1 (cm)", value=193.0, min_value=1.0, max_value=100000.0, step=1.0)
         n2 = c11.number_input("Πλήθος αυλών #2", value=5, min_value=0, max_value=10000, step=1)
         L2_cm = c12.number_input("Μήκος #2 (cm)", value=184.0, min_value=1.0, max_value=100000.0, step=1.0)
+        c13, c14 = st.columns(2)
         n3 = c13.number_input("Πλήθος αυλών #3", value=6, min_value=0, max_value=10000, step=1)
         L3_cm = c14.number_input("Μήκος #3 (cm)", value=177.0, min_value=1.0, max_value=100000.0, step=1.0)
 
     col_tr, col_st = st.columns([1.1, 1.4])
 
     with col_tr:
-        st.subheader("2Α. Μεταβατική Κατάσταση")
+        section_title("2Α. Μεταβατική κατάσταση")
         edited_trans = st.data_editor(
             st.session_state["lab5_trans_df"],
             num_rows="dynamic",
@@ -131,7 +131,7 @@ def render():
         )
 
     with col_st:
-        st.subheader("2Β. Μόνιμη Κατάσταση")
+        section_title("2Β. Μόνιμη κατάσταση")
         st.caption("Οι στήλες F_G, j_Ht, j_Hs, f_t, f_s είναι προαιρετικές (0.0 = αυτόματο Kern).")
         edited_steady = st.data_editor(
             st.session_state["lab5_steady_df"],
@@ -155,7 +155,7 @@ def render():
             key="lab5_steady_ed",
         )
 
-    if st.button("🚀 Εκτέλεση Υπολογισμών (Άσκηση 5)", type="primary", use_container_width=True):
+    if st.button("Εκτέλεση Υπολογισμών (Άσκηση 5)", type="primary", use_container_width=True):
         st.session_state.lab5_ai_review = None
         row_errors = dataframe_row_limit_errors(
             [
@@ -201,7 +201,7 @@ def render():
         return None
 
     if st.session_state.lab5_out is None:
-        st.info("Εισάγετε τις πειραματικές σας μετρήσεις στους παραπάνω πίνακες για να εκτελεστούν οι υπολογισμοί.")
+        empty_state("Εισάγετε τις πειραματικές σας μετρήσεις για να εκτελεστούν οι υπολογισμοί.")
         return None
 
     out5 = st.session_state.lab5_out
@@ -209,24 +209,19 @@ def render():
     s5 = out5["summary"]
     res5_df = out5["res_df"]
 
-    for w_msg in rep5.validate_physical_bounds():
-        st.warning(f"⚠️ {w_msg}")
+    warnings_block(rep5.validate_physical_bounds())
 
-    st.divider()
-    st.subheader("3. Αποτελέσματα & Εξαγωγή Αναφοράς")
+    section_title("Αποτελέσματα")
+    kpi_row(
+        [
+            ("Utot,exp", f"{s5['Utot_exp']:.2f} W/m²·K", f"Θεωρ.: {s5['Utot_th']:.2f} W/m²·K"),
+            ("Συντελεστής ρύπανσης", f"{s5['hdirt']:.1f} W/m²·K" if s5["hdirt"] < 1e9 else "∞"),
+            ("Q̇h / Q̇c", f"{s5['Qh_W']:.0f} / {s5['Qc_W']:.0f} W", f"Απώλειες: {s5['Qloss_W']:.0f} W"),
+            ("Χρόνος μόνιμης κατάστασης", f"{s5['t_ss']:.0f} min" if s5["t_ss"] is not None else "—", f"Ao = {s5['Ao_m2']:.4f} m²"),
+        ]
+    )
 
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Uₜₒₜ,ₑₓₚ / Uₜₒₜ,ₜₕ", f"{s5['Utot_exp']:.2f} W/m²·K", f"Θεωρ: {s5['Utot_th']:.2f} W/m²·K")
-    m2.metric("Συντελεστής h_dirt", f"{s5['hdirt']:.1f} W/m²·K" if s5["hdirt"] < 1e9 else "∞")
-    m3.metric("Q̇ₕ / Q̇𝒸 (Q̇ₗₒₛₛ)", f"{s5['Qh_W']:.0f} / {s5['Qc_W']:.0f} W", f"Απώλειες: {s5['Qloss_W']:.0f} W")
-    m4.metric("Χρόνος Μόνιμης Κατ.", f"{s5['t_ss']:.0f} min" if s5["t_ss"] is not None else "—", f"Aₒ = {s5['Ao_m2']:.4f} m²")
-
-    tab1, tab2, tab3, tab4 = st.tabs([
-        "📝 Υπολογισμοί (i–vi)",
-        "📊 Διάγραμμα Μεταβατικής",
-        "📋 Συγκεντρωτικός Πίνακας",
-        "📑 Παράρτημα (Αδιάστατοι & Ιδιότητες)",
-    ])
+    tab1, tab2, tab3, tab4 = st.tabs(["Υπολογισμοί", "Διαγράμματα", "Πίνακες", "Παράρτημα"])
 
     with tab1:
         r0 = res5_df.iloc[0]

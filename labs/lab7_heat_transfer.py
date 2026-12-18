@@ -8,6 +8,7 @@ from docx.shared import Inches
 
 from utils.docx_equations import add_3stage_equation
 from utils.docx_helpers import (
+    CaptionSequence,
     add_formatted_heading,
     add_formatted_paragraph,
     add_styled_table,
@@ -183,7 +184,7 @@ class HeatTransferFinalReport:
 
         return self.results_df
 
-    def generate_plots(self):
+    def generate_plots(self, show_title: bool = True):
         """Δημιουργεί τα 2 ζητούμενα διαγράμματα (viii και ix) με τίτλους και τίτλους αξόνων."""
         if self.results_df.empty:
             return None, None
@@ -203,7 +204,7 @@ class HeatTransferFinalReport:
                 color="#1f77b4",
                 s=65,
                 zorder=3,
-                label=f"Πειραματικές μετρήσεις (V = {v_val:.0f} V)",
+                label=rf"Πειραματικές μετρήσεις ($V = {v_val:.0f}$ V)",
             )
             if len(df_const_v) >= 2 and s["slope_re"] != 0:
                 x_line = np.linspace(df_const_v["N_Re"].min(), df_const_v["N_Re"].max(), 60)
@@ -213,9 +214,10 @@ class HeatTransferFinalReport:
         else:
             ax1.text(0.5, 0.5, "Δεν υπάρχουν μετρήσεις με σταθερή τάση V", ha="center", va="center", transform=ax1.transAxes)
 
-        ax1.set_title("Διαφορά Θερμοκρασίας (Ts - Ta) συναρτήσει του N_Re (Σταθερή Τάση V)")
-        ax1.set_xlabel("Αριθμός Reynolds, N_Re (-)")
-        ax1.set_ylabel("Διαφορά Θερμοκρασίας, Ts - Ta (°C)")
+        if show_title:
+            ax1.set_title(r"Διαφορά θερμοκρασίας ($T_s - T_a$) συναρτήσει του $N_{\mathrm{Re}}$ (σταθερή τάση $V$)")
+        ax1.set_xlabel(r"Αριθμός Reynolds, $N_{\mathrm{Re}}$ (-)")
+        ax1.set_ylabel(r"Διαφορά θερμοκρασίας, $T_s - T_a$ (°C)")
         ax1.grid(True, linestyle="--", alpha=0.5)
         plt.tight_layout()
 
@@ -230,7 +232,7 @@ class HeatTransferFinalReport:
                 color="#d62728",
                 s=65,
                 zorder=3,
-                label=f"Πειραματικές μετρήσεις (ΔP = {dp_val:.1f} mmH₂O, N_Re ≈ {re_avg:.0f})",
+                label=rf"Πειραματικές μετρήσεις ($\Delta P = {dp_val:.1f}$ mmH₂O, $N_{{\mathrm{{Re}}}} \approx {re_avg:.0f}$)",
             )
             if len(df_const_re) >= 3 and np.any(s["poly_v_coeffs"] != 0):
                 v_smooth = np.linspace(df_const_re["V (Volt)"].min(), df_const_re["V (Volt)"].max(), 80)
@@ -240,9 +242,10 @@ class HeatTransferFinalReport:
         else:
             ax2.text(0.5, 0.5, "Δεν υπάρχουν μετρήσεις με σταθερό N_Re", ha="center", va="center", transform=ax2.transAxes)
 
-        ax2.set_title("Διαφορά Θερμοκρασίας (Ts - Ta) συναρτήσει της Τάσης V (Σταθερός N_Re)")
-        ax2.set_xlabel("Εφαρμοζόμενη Ηλεκτρική Τάση, V (Volt)")
-        ax2.set_ylabel("Διαφορά Θερμοκρασίας, Ts - Ta (°C)")
+        if show_title:
+            ax2.set_title(r"Διαφορά θερμοκρασίας ($T_s - T_a$) συναρτήσει της τάσης $V$ (σταθερό $N_{\mathrm{Re}}$)")
+        ax2.set_xlabel(r"Εφαρμοζόμενη ηλεκτρική τάση, $V$ (Volt)")
+        ax2.set_ylabel(r"Διαφορά θερμοκρασίας, $T_s - T_a$ (°C)")
         ax2.grid(True, linestyle="--", alpha=0.5)
         plt.tight_layout()
 
@@ -333,10 +336,12 @@ class HeatTransferFinalReport:
     def generate_docx(self) -> io.BytesIO:
         """Δημιουργεί το Word αποκλειστικά με τις μετρήσεις, τους υπολογισμούς (i–ix), τα διαγράμματα και τον πίνακα αποτελεσμάτων."""
         doc = create_lab_document("ΕΡΓΑΣΤΗΡΙΑΚΗ ΑΣΚΗΣΗ 7: ΣΥΝΤΕΛΕΣΤΗΣ ΜΕΤΑΦΟΡΑΣ ΘΕΡΜΟΤΗΤΑΣ")
+        caps = CaptionSequence()
 
         # 1. Πίνακας Πειραματικών Μετρήσεων
         add_formatted_heading(doc, "1. Πίνακας Πειραματικών Μετρήσεων", level=1)
         t_meas_df = self.results_df[["Αριθμός πειράματος", "Σειρά Πειράματος", "V (Volt)", "ΔP (mmH2O)", "Ta (°C)", "Ts (°C)"]].copy()
+        caps.table(doc, "Πειραματικές μετρήσεις")
         add_styled_table(doc, t_meas_df, font_size=9)
 
         # 2. Υπολογισμοί (i–ix)
@@ -344,23 +349,23 @@ class HeatTransferFinalReport:
         rep_row = self.results_df[self.results_df["Αριθμός πειράματος"] == self.rep_idx].iloc[0]
         self._format_measurement_steps(doc, rep_row)
 
-        fig1, fig2 = self.generate_plots()
+        fig1, fig2 = self.generate_plots(show_title=False)
 
-        add_formatted_paragraph(doc, "viii. Διάγραμμα διαφοράς θερμοκρασίας (Ts - Ta) συναρτήσει του N_Re (σταθερή ηλεκτρική τάση V):")
         if fig1 is not None:
             buf1 = io.BytesIO()
             fig1.savefig(buf1, format="png", dpi=300, bbox_inches="tight")
             plt.close(fig1)
             buf1.seek(0)
             doc.add_picture(buf1, width=Inches(5.8))
+            caps.figure(doc, "Διαφορά θερμοκρασίας συναρτήσει του αριθμού Reynolds")
 
-        add_formatted_paragraph(doc, "ix. Διάγραμμα διαφοράς θερμοκρασίας (Ts - Ta) συναρτήσει της επιβαλλόμενης τάσης V (σταθερός αριθμός N_Re):")
         if fig2 is not None:
             buf2 = io.BytesIO()
             fig2.savefig(buf2, format="png", dpi=300, bbox_inches="tight")
             plt.close(fig2)
             buf2.seek(0)
             doc.add_picture(buf2, width=Inches(5.8))
+            caps.figure(doc, "Διαφορά θερμοκρασίας συναρτήσει της τάσης")
 
         # 3. Πίνακας Αποτελεσμάτων
         add_formatted_heading(doc, "3. Πίνακας Αποτελεσμάτων", level=1)
@@ -374,6 +379,7 @@ class HeatTransferFinalReport:
             "h_πειρ (W/m² °C)": self.results_df["h_πειρ (W/m² °C)"].map(lambda v: f"{v:.3f}"),
             "h_θεωρ (W/m² °C)": self.results_df["h_θεωρ (W/m² °C)"].map(lambda v: f"{v:.3f}"),
         })
+        caps.table(doc, "Αποτελέσματα μεταφοράς θερμότητας")
         add_styled_table(doc, t_res_df, font_size=9)
 
         # Παράρτημα (σε νέα σελίδα)
@@ -388,6 +394,7 @@ class HeatTransferFinalReport:
             "N_Nu": self.results_df["N_Nu"].map(lambda v: f"{v:.3f}"),
             "Απόκλιση (%)": self.results_df["Απόκλιση (%)"].map(lambda v: f"{v:.2f}%"),
         })
+        caps.table(doc, "Ιδιότητες αέρα και απόκλιση συντελεστών")
         add_styled_table(doc, prop_df, font_size=9)
         add_formatted_paragraph(doc, "\n")
 

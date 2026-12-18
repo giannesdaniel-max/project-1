@@ -8,6 +8,7 @@ from docx.shared import Inches
 
 from utils.docx_equations import add_3stage_equation
 from utils.docx_helpers import (
+    CaptionSequence,
     add_formatted_heading,
     add_formatted_paragraph,
     add_styled_table,
@@ -351,22 +352,23 @@ class HeatExchangerFinalReport:
         }
         return self.results_df
 
-    def generate_plots(self):
-        """Δημιουργεί το διάγραμμα Μεταβατικής Κατάστασης (T vs Χρόνος) με τίτλους και τίτλους αξόνων."""
+    def generate_plots(self, show_title: bool = True):
+        """Δημιουργεί το διάγραμμα μεταβατικής κατάστασης (T συναρτήσει του χρόνου)."""
         fig_trans = None
         if not self.trans_df.empty:
             fig_trans, ax = plt.subplots(figsize=(8.2, 4.6))
             t = self.trans_df["Χρόνος (min)"]
-            ax.plot(t, self.trans_df["T1 (°C)"], "o-", linewidth=1.8, markersize=5, label="Θέση 1: Είσοδος Ψυχρού (T1)")
-            ax.plot(t, self.trans_df["T2 (°C)"], "s-", linewidth=1.8, markersize=5, label="Θέση 2: Έξοδος Ψυχρού (T2)")
-            ax.plot(t, self.trans_df["T3 (°C)"], "^-", linewidth=1.8, markersize=5, label="Θέση 3: Είσοδος Θερμού (T3)")
-            ax.plot(t, self.trans_df["T4 (°C)"], "d-", linewidth=1.8, markersize=5, label="Θέση 4: Έξοδος Θερμού (T4)")
+            ax.plot(t, self.trans_df["T1 (°C)"], "o-", linewidth=1.8, markersize=5, label=r"Θέση 1: είσοδος ψυχρού ($T_1$)")
+            ax.plot(t, self.trans_df["T2 (°C)"], "s-", linewidth=1.8, markersize=5, label=r"Θέση 2: έξοδος ψυχρού ($T_2$)")
+            ax.plot(t, self.trans_df["T3 (°C)"], "^-", linewidth=1.8, markersize=5, label=r"Θέση 3: είσοδος θερμού ($T_3$)")
+            ax.plot(t, self.trans_df["T4 (°C)"], "d-", linewidth=1.8, markersize=5, label=r"Θέση 4: έξοδος θερμού ($T_4$)")
 
             t_ss = self.summary.get("t_ss")
             if t_ss is not None:
-                ax.axvline(t_ss, color="black", linestyle="--", linewidth=1.5, label=f"Ελάχιστος χρόνος μόνιμης κατάστασης (t = {t_ss:.0f} min)")
+                ax.axvline(t_ss, color="black", linestyle="--", linewidth=1.5, label=rf"Ελάχιστος χρόνος μόνιμης κατάστασης ($t = {t_ss:.0f}$ min)")
 
-            ax.set_title("Πείραμα Μεταβατικής Κατάστασης: Μεταβολή Θερμοκρασιών συναρτήσει του Χρόνου")
+            if show_title:
+                ax.set_title("Μεταβατική κατάσταση: θερμοκρασίες συναρτήσει του χρόνου")
             ax.set_xlabel("Χρόνος (min)")
             ax.set_ylabel("Θερμοκρασία (°C)")
             ax.grid(True, linestyle="--", alpha=0.5)
@@ -660,6 +662,7 @@ class HeatExchangerFinalReport:
     def generate_docx(self) -> io.BytesIO:
         """Δημιουργεί το Word αποκλειστικά με τα εργαστηριακά δεδομένα, τους υπολογισμούς, τους πίνακες και τα διαγράμματα."""
         doc = create_lab_document("ΕΡΓΑΣΤΗΡΙΑΚΗ ΑΣΚΗΣΗ 5: ΕΝΑΛΛΑΚΤΗΣ ΘΕΡΜΟΤΗΤΑΣ")
+        caps = CaptionSequence()
 
         s = self.summary
         t_ss_txt = f"{s['t_ss']:.0f} min" if s.get("t_ss") is not None else "—"
@@ -667,25 +670,25 @@ class HeatExchangerFinalReport:
         # 1. Πίνακες Πειραματικών Μετρήσεων
         add_formatted_heading(doc, "1. Πειραματικές Μετρήσεις", level=1)
         if not self.trans_df.empty:
-            add_formatted_heading(doc, "Πίνακας 1: Πείραμα Μεταβατικής Κατάστασης", level=2)
+            caps.table(doc, "Πείραμα μεταβατικής κατάστασης")
             add_styled_table(doc, self.trans_df, font_size=8)
 
-        add_formatted_heading(doc, "Πίνακας 2: Πείραμα Μόνιμης Κατάστασης", level=2)
         t_steady_in = self.results_df[[
             "Αριθμός πειράματος", "Thot,in (°C)", "Thot,out (°C)", "Tcold,in (°C)", "Tcold,out (°C)",
             "Qhot (L/hr)", "Qcold (L/hr)", "ΔPt,exp (bar)", "ΔPs,exp (bar)", "W (kW)"
         ]].copy()
+        caps.table(doc, "Πείραμα μόνιμης κατάστασης")
         add_styled_table(doc, t_steady_in, font_size=8)
 
-        # 2. Διάγραμμα Μεταβατικής Κατάστασης
-        add_formatted_heading(doc, "2. Διάγραμμα Μεταβατικής Κατάστασης", level=1)
-        fig_trans = self.generate_plots()
+        add_formatted_heading(doc, "2. Μεταβατική κατάσταση", level=1)
+        fig_trans = self.generate_plots(show_title=False)
         if fig_trans is not None:
             buf_t = io.BytesIO()
             fig_trans.savefig(buf_t, format="png", dpi=300, bbox_inches="tight")
             plt.close(fig_trans)
             buf_t.seek(0)
             doc.add_picture(buf_t, width=Inches(6.0))
+            caps.figure(doc, "Μεταβολή θερμοκρασιών συναρτήσει του χρόνου")
         add_formatted_paragraph(doc, f"Ελάχιστος χρόνος επίτευξης μόνιμης κατάστασης (μέγιστη μεταβολή ≤ 0.1 °C): t = {t_ss_txt}.")
 
         # 3. Αναλυτικοί Υπολογισμοί Μόνιμης Κατάστασης (i–vi)
@@ -706,6 +709,7 @@ class HeatExchangerFinalReport:
             "ΔPt,th (Pa)": self.results_df["ΔPt,th (Pa)"].map(lambda v: f"{v:.2f}"),
             "ΔPs,th (Pa)": self.results_df["ΔPs,th (Pa)"].map(lambda v: f"{v:.2f}"),
         })
+        caps.table(doc, "Συγκεντρωτικά αποτελέσματα μόνιμης κατάστασης")
         add_styled_table(doc, t_res, font_size=8)
 
         # Παράρτημα (σε νέα σελίδα)
@@ -722,6 +726,7 @@ class HeatExchangerFinalReport:
             "jH,s": self.results_df["jH,s"].map(lambda v: f"{v:.2f}"),
             "ho (W/m²·K)": self.results_df["ho (W/m²·K)"].map(lambda v: f"{v:.2f}"),
         })
+        caps.table(doc, "Αδιάστατοι αριθμοί και συντελεστές συναγωγής")
         add_styled_table(doc, app_df, font_size=8)
 
         other_rows = self.results_df[self.results_df["Αριθμός πειράματος"] != self.rep_idx]

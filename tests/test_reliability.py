@@ -141,6 +141,11 @@ def test_config_toml_is_utf8_without_bom_and_parses():
     assert data["server"]["enableXsrfProtection"] is True
     assert data["server"]["enableCORS"] is True
     assert data["server"]["maxUploadSize"] == 5
+    assert data["theme"]["primaryColor"] == "#053F67"
+    assert data["theme"]["backgroundColor"] == "#FBFBFB"
+    assert data["theme"]["secondaryBackgroundColor"] == "#F0F1F4"
+    assert data["theme"]["textColor"] == "#2A2A2A"
+    assert data["theme"]["font"] == "sans serif"
 
 
 def test_streamlit_loads_config_without_toml_error():
@@ -273,12 +278,16 @@ def test_missing_table_cells_are_not_literal_nan():
     assert any(cell.startswith("4.9") or cell == "4.90" for cell in cells)
 
 
+def _open_lab(at, number: str):
+    next(b for b in at.button if b.label == f"Άνοιγμα άσκησης {number}").click().run()
+
+
 def test_lab7_sample_ui_renders_results_and_download():
     from streamlit.testing.v1 import AppTest
 
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
     at.run()
-    at.button[2].click().run()
+    _open_lab(at, "7")
     next(b for b in at.button if "ενδεικτικών" in b.label).click().run()
     next(b for b in at.button if "Εκτέλεση" in b.label).click().run()
 
@@ -295,7 +304,7 @@ def test_lab2_ui_warns_when_chf_tokens_are_skipped():
 
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
     at.run()
-    at.button[3].click().run()
+    _open_lab(at, "2")
     chf = next(t for t in at.text_input if "κορεσμού" in t.label)
     chf.set_value("60, nope, 100").run()
     next(b for b in at.button if "Εκτέλεση" in b.label).click().run()
@@ -307,3 +316,171 @@ def test_lab2_ui_warns_when_chf_tokens_are_skipped():
 def test_lab7_ui_source_keeps_word_formatter_on_the_lab_class():
     source = (ROOT / "labs" / "lab7_heat_transfer.py").read_text(encoding="utf-8")
     assert "def _format_measurement_steps(self, doc, r: pd.Series)" in source
+
+
+def test_no_emoji_in_app_or_views():
+    import re
+
+    pattern = re.compile(
+        "["
+        "\U0001F000-\U0001FAFF"
+        "\u2600-\u27BF"
+        "\u2190-\u21FF"
+        "\u2B00-\u2BFF"
+        "\uFE0F"
+        "⚗⚖"
+        "]+"
+    )
+    paths = [ROOT / "app.py", *sorted((ROOT / "views").glob("*.py"))]
+    for path in paths:
+        text = path.read_text(encoding="utf-8")
+        assert pattern.search(text) is None, path.name
+
+
+def _outside_math(text: str) -> str:
+    import re
+
+    return re.sub(r"\$[^$]*\$", "", text)
+
+
+def _figure_strings(fig) -> list[str]:
+    texts = []
+    for ax in fig.axes:
+        texts.extend([ax.get_xlabel(), ax.get_ylabel(), ax.get_title()])
+        legend = ax.get_legend()
+        if legend is not None:
+            texts.extend(item.get_text() for item in legend.get_texts())
+        texts.extend(item.get_text() for item in ax.texts)
+    return texts
+
+
+def _assert_clean_figure(fig, *, titled: bool) -> None:
+    import warnings
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        fig.canvas.draw()
+    bad = [
+        str(item.message)
+        for item in caught
+        if any(token in str(item.message).lower() for token in ("glyph", "font", "mathtext"))
+    ]
+    assert bad == []
+    for text in _figure_strings(fig):
+        plain = _outside_math(text)
+        assert "_" not in plain and "^" not in plain, text
+    titles = [ax.get_title() for ax in fig.axes]
+    if titled:
+        assert any(titles)
+    else:
+        assert titles == [""] * len(titles)
+
+
+def test_chart_labels_use_mathtext_without_font_warnings():
+    import matplotlib.pyplot as plt
+
+    lab2 = _lab2()
+    lab3 = FluidizedBedFinalReport(LAB3_CONST, _sample_sieve_df(), _sample_meas_df())
+    lab3.calculate()
+    lab5 = HeatExchangerFinalReport(LAB5_CONST, _sample_trans_df(), _sample_steady_df())
+    lab5.calculate()
+    lab6 = _lab6()
+    lab7 = HeatTransferFinalReport(LAB7_CONST, _sample_lab7_df())
+    lab7.calculate()
+
+    singles = [
+        lab2.plot_boiling_curve,
+        lab2.plot_htc_curve,
+        lab2.plot_chf_vs_pressure,
+        lab2.plot_saturation_curve,
+        lab6.plot_station_a_rotameter,
+        lab6.plot_station_a_orifice,
+        lab6.plot_station_a_orifice_q2,
+        lab6.plot_station_a_current,
+        lab6.plot_station_a_valve_b,
+        lab6.plot_station_b_characteristics,
+        lab6.plot_station_b_power,
+        lab6.plot_station_c_diaphragm,
+        lab6.plot_station_c_gear_p_vs_q,
+        lab6.plot_station_c_gear_q_vs_n,
+    ]
+    for plot in singles:
+        shown = plot(show_title=True)
+        hidden = plot(show_title=False)
+        _assert_clean_figure(shown, titled=True)
+        _assert_clean_figure(hidden, titled=False)
+        plt.close(shown)
+        plt.close(hidden)
+
+    for report in (lab3, lab5, lab7):
+        shown = report.generate_plots(show_title=True)
+        hidden = report.generate_plots(show_title=False)
+        for fig in shown if isinstance(shown, tuple) else (shown,):
+            if fig is not None:
+                _assert_clean_figure(fig, titled=True)
+                plt.close(fig)
+        for fig in hidden if isinstance(hidden, tuple) else (hidden,):
+            if fig is not None:
+                _assert_clean_figure(fig, titled=False)
+                plt.close(fig)
+
+
+def _assert_word_captions(doc: Document) -> None:
+    from docx.oxml.ns import qn
+    from docx.table import Table
+    from docx.text.paragraph import Paragraph
+
+    items = []
+    for child in doc.element.body.iterchildren():
+        if child.tag == qn("w:p"):
+            items.append(("p", Paragraph(child, doc)))
+        elif child.tag == qn("w:tbl"):
+            items.append(("tbl", Table(child, doc)))
+
+    table_no = 0
+    figure_no = 0
+    for index, (kind, block) in enumerate(items):
+        if kind == "tbl":
+            table_no += 1
+            assert index > 0 and items[index - 1][0] == "p"
+            caption = items[index - 1][1].text
+            assert caption.startswith(f"Πίνακας {table_no}:"), caption
+        if kind == "p" and block._p.xpath(".//w:drawing"):
+            figure_no += 1
+            assert index + 1 < len(items) and items[index + 1][0] == "p"
+            caption = items[index + 1][1].text
+            assert caption.startswith(f"Διάγραμμα {figure_no}:"), caption
+    assert table_no >= 1
+    assert figure_no >= 1
+
+
+def test_word_captions_above_tables_and_below_figures():
+    lab3 = FluidizedBedFinalReport(LAB3_CONST, _sample_sieve_df(), _sample_meas_df())
+    lab3.calculate()
+    lab5 = HeatExchangerFinalReport(LAB5_CONST, _sample_trans_df(), _sample_steady_df())
+    lab5.calculate()
+    lab7 = HeatTransferFinalReport(LAB7_CONST, _sample_lab7_df())
+    lab7.calculate()
+    documents = [
+        Document(_lab2().generate_docx()),
+        Document(lab3.generate_docx()),
+        Document(lab5.generate_docx()),
+        Document(_lab6().generate_docx()),
+        Document(lab7.generate_docx()),
+    ]
+    for doc in documents:
+        _assert_word_captions(doc)
+
+
+def test_lab6_calculate_button_uses_snapshot():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=90)
+    at.run()
+    _open_lab(at, "6")
+    next(b for b in at.button if "ενδεικτικών" in b.label).click().run()
+    assert not any("Λήψη Word" in d.label for d in at.download_button)
+    next(b for b in at.button if "Εκτέλεση Υπολογισμών (Άσκηση 6)" in b.label).click().run()
+    assert not at.exception
+    assert any("Λήψη Word" in d.label for d in at.download_button)
+    assert at.session_state["lab6_calc_inputs"] is not None

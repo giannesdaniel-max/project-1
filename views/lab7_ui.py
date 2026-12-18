@@ -4,6 +4,7 @@ import streamlit as st
 
 from labs.lab7_heat_transfer import HeatTransferFinalReport
 from utils.security import dataframe_row_limit_errors
+from views.ui_common import empty_state, kpi_row, lab_header, sample_data_bar, section_title, warnings_block
 
 
 def _zero_lab7_df() -> pd.DataFrame:
@@ -171,16 +172,16 @@ def _render_fig(fig) -> None:
 
 
 def render():
-    st.header("Άσκηση 7: Συντελεστής Μεταφοράς Θερμότητας")
+    lab_header(
+        "7",
+        "Συντελεστής μεταφοράς θερμότητας",
+        "Συναγωγή σε κύλινδρο και σύγκριση πειραματικού και θεωρητικού συντελεστή.",
+    )
 
     if "lab7_meas_df" not in st.session_state:
         st.session_state["lab7_meas_df"] = _zero_lab7_df()
 
-    with st.expander("Δοκιμή με ενδεικτικά δεδομένα"):
-        st.caption(
-            "Μπορείτε να φορτώσετε ενδεικτικές πειραματικές μετρήσεις για να δείτε τη λειτουργία της εφαρμογής."
-        )
-        if st.button("Φόρτωση ενδεικτικών δεδομένων", key="l7_load_sample"):
+    if sample_data_bar("l7_load_sample"):
             st.session_state["lab7_meas_df"] = _sample_lab7_df()
             st.session_state.pop("lab7_meas_ed", None)
             st.session_state.lab7_out = None
@@ -189,7 +190,7 @@ def render():
             st.rerun()
 
     with st.expander("1. Σταθερές Διάταξης", expanded=True):
-        c1, c2, c3, c4, c5 = st.columns(5)
+        c1, c2, c3, c4 = st.columns(4)
         D_mm = c1.number_input(
             "Διάμετρος κυλίνδρου D (mm)",
             value=15.8,
@@ -214,7 +215,7 @@ def render():
             max_value=2_000_000.0,
             step=100.0,
         )
-        rep_meas_num = c5.number_input(
+        rep_meas_num = st.number_input(
             "Αντιπροσωπευτικό πείραμα (#)",
             value=1,
             min_value=1,
@@ -222,7 +223,7 @@ def render():
             step=1,
         )
 
-    st.subheader("2. Πειραματικές Μετρήσεις")
+    section_title("2. Πειραματικές μετρήσεις")
     st.caption(
         "Συμπλήρωσε τα 4 μετρούμενα μεγέθη (V, ΔP, Tₐ, Tₛ) και όρισε τη σειρά πειράματος. "
         "Οι στήλες ν, k και Nₚᵣ είναι προαιρετικές (0.0 = αυτόματος υπολογισμός σε 1 atm)."
@@ -250,7 +251,7 @@ def render():
     )
 
     if st.button(
-        "🚀 Εκτέλεση Υπολογισμών (Άσκηση 7)", type="primary", use_container_width=True
+        "Εκτέλεση Υπολογισμών (Άσκηση 7)", type="primary", use_container_width=True
     ):
         st.session_state.lab7_ai_review = None
         row_errors = dataframe_row_limit_errors(
@@ -295,9 +296,7 @@ def render():
         return None
 
     if st.session_state.lab7_out is None:
-        st.info(
-            "Εισάγετε τις πειραματικές σας μετρήσεις στους παραπάνω πίνακες για να εκτελεστούν οι υπολογισμοί."
-        )
+        empty_state("Εισάγετε τις πειραματικές σας μετρήσεις για να εκτελεστούν οι υπολογισμοί.")
         return None
 
     out7 = st.session_state.lab7_out
@@ -305,29 +304,24 @@ def render():
     res7_df = out7["res_df"]
     rep7 = out7["report"]
 
-    for w_msg in rep7.validate_physical_bounds():
-        st.warning(f"⚠️ {w_msg}")
+    warnings_block(rep7.validate_physical_bounds())
 
-    st.divider()
-    st.subheader("3. Αποτελέσματα & Εξαγωγή Αναφοράς")
-
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Μέσος hπₑᵢᵣ", f"{s7['h_exp_mean']:.2f} W/m²·°C")
-    k2.metric(
-        "Μέσος hθₑωᵣ",
-        f"{s7['h_th_mean']:.2f} W/m²·°C",
-        f"{s7['err_mean_pct']:.2f}% μέση απόκλιση",
+    section_title("Αποτελέσματα")
+    kpi_row(
+        [
+            ("Μέσος hπειρ", f"{s7['h_exp_mean']:.2f} W/m²·°C"),
+            (
+                "Μέσος hθεωρ",
+                f"{s7['h_th_mean']:.2f} W/m²·°C",
+                f"{s7['err_mean_pct']:.2f}% μέση απόκλιση",
+            ),
+            ("Επιφάνεια A", f"{s7['A_m2']:.6f} m²"),
+            ("Εύρος NRe", f"{s7['Re_min']:.0f} – {s7['Re_max']:.0f}"),
+        ]
     )
-    k3.metric("Επιφάνεια A", f"{s7['A_m2']:.6f} m²")
-    k4.metric("Εύρος Nᵣₑ", f"{s7['Re_min']:.0f} – {s7['Re_max']:.0f}")
 
     tab1, tab2, tab3, tab4 = st.tabs(
-        [
-            "📝 Υπολογισμοί (i–vii)",
-            "📊 Διαγράμματα (viii–ix)",
-            "📋 Πίνακας Αποτελεσμάτων",
-            "📑 Παράρτημα (Όλες οι Πράξεις)",
-        ]
+        ["Υπολογισμοί", "Διαγράμματα", "Πίνακες", "Παράρτημα"]
     )
 
     with tab1:
