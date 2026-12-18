@@ -27,7 +27,7 @@ jobs:
       - name: Run tests
         env:
           MPLBACKEND: Agg
-        run: pytest
+        run: python -m pytest
 
       - name: Audit dependencies
         run: pip-audit -r requirements.txt
