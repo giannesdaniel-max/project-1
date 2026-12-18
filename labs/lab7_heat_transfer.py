@@ -13,7 +13,7 @@ from utils.docx_helpers import (
     add_styled_table,
     create_lab_document,
 )
-from utils.security import validate_dataframe_bounds
+from utils.security import enforce_dataframe_row_limits, validate_dataframe_bounds
 
 
 class HeatTransferFinalReport:
@@ -27,6 +27,7 @@ class HeatTransferFinalReport:
     SERIES_CONST_V = "Σταθερή Τάση V (Μεταβλητό ΔP)"
 
     def __init__(self, constants: dict, meas_df: pd.DataFrame):
+        enforce_dataframe_row_limits([(meas_df, "Πειραματικές Μετρήσεις")])
         self.c = constants
         self.meas_raw = meas_df.copy()
 

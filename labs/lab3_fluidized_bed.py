@@ -13,11 +13,17 @@ from utils.docx_helpers import (
     add_styled_table,
     create_lab_document,
 )
-from utils.security import validate_dataframe_bounds
+from utils.security import enforce_dataframe_row_limits, validate_dataframe_bounds
 
 
 class FluidizedBedFinalReport:
     def __init__(self, constants: dict, sieve_df: pd.DataFrame, meas_df: pd.DataFrame):
+        enforce_dataframe_row_limits(
+            [
+                (sieve_df, "Ανάλυση Κοσκίνισης"),
+                (meas_df, "Πειραματικές Μετρήσεις"),
+            ]
+        )
         self.c = constants
         self.sieve_raw = sieve_df.copy()
         self.meas_raw = meas_df.copy()

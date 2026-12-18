@@ -43,3 +43,33 @@ def validate_dataframe_bounds(
             )
 
     return errors
+
+
+def dataframe_row_limit_errors(
+    frames: list[tuple[pd.DataFrame | None, str]],
+    *,
+    max_rows: int = 50,
+) -> list[str]:
+    """Επιστρέφει σφάλματα όταν κάποιος πίνακας ξεπερνά το όριο γραμμών."""
+    errors: list[str] = []
+    for df, table_name in frames:
+        if df is None:
+            continue
+        n_rows = len(df)
+        if n_rows > max_rows:
+            errors.append(
+                f"{table_name}: Υπέρβαση ορίου γραμμών ({n_rows} > {max_rows}). "
+                "Οι υπολογισμοί δεν εκτελέστηκαν."
+            )
+    return errors
+
+
+def enforce_dataframe_row_limits(
+    frames: list[tuple[pd.DataFrame | None, str]],
+    *,
+    max_rows: int = 50,
+) -> None:
+    """Διακόπτει τον υπολογισμό πριν εκτελεστεί, όταν ξεπεραστεί το όριο γραμμών."""
+    errors = dataframe_row_limit_errors(frames, max_rows=max_rows)
+    if errors:
+        raise ValueError(" ".join(errors))

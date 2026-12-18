@@ -3,6 +3,7 @@ import pandas as pd
 import streamlit as st
 
 from labs.lab2_boiling_condensation import BoilingCondensationLab
+from utils.security import dataframe_row_limit_errors
 
 
 def _zero_boil_df() -> pd.DataFrame:
@@ -63,6 +64,21 @@ def _has_valid_data(
     has_sat = not sat_num.empty and ((sat_num["P_gauge_kPa"] != 0).any() or (sat_num["T_liquid_C"] != 0).any())
     has_cond = cond_q_watt > 0 or cond_m_w > 0
     return bool(has_boil or has_sat or has_cond or q_crit_watt > 0)
+
+
+def _parse_chf_pressures(text: str) -> tuple[list[float], list[str]]:
+    """Split the comma-separated CHF field into numeric pressures and skipped tokens."""
+    pressures: list[float] = []
+    skipped: list[str] = []
+    for tok in str(text).split(","):
+        tok = tok.strip()
+        if not tok:
+            continue
+        try:
+            pressures.append(float(tok))
+        except ValueError:
+            skipped.append(tok)
+    return pressures, skipped
 
 
 def _sync_l2_p_gauge() -> None:
@@ -129,20 +145,22 @@ def render():
             st.session_state.pop("lab2_sat_ed", None)
             st.session_state.lab2_out = None
             st.session_state.lab2_ai_review = None
+            st.session_state["lab2_calc_error"] = None
+            st.session_state["l2_chf_skipped"] = []
             st.rerun()
 
     with st.expander("1. Αρχική Κατάσταση Ισορροπίας & Πιέσεις CHF", expanded=True):
         c1, c2, c3, c4 = st.columns(4)
-        eq_p_gauge = c1.number_input("Πίεση μαν. ισορροπίας Pₘₐₙ (kPa)", step=0.5, key="l2_eq_p", on_change=_sync_l2_p_gauge)
-        eq_t_liq = c2.number_input("Θερμ. υγρού Tᵤᵧᵣ (°C)", step=0.5, key="l2_eq_tl")
-        eq_t_vap = c3.number_input("Θερμ. ατμού Tₐₜₘ (°C)", step=0.5, key="l2_eq_tv")
-        eq_p_barom = c4.number_input("Βαρομετρική πίεση Pₐₜₘ (hPa)", min_value=500.0, step=1.0, key="l2_eq_pb")
+        eq_p_gauge = c1.number_input("Πίεση μαν. ισορροπίας Pₘₐₙ (kPa)", step=0.5, max_value=5000.0, key="l2_eq_p", on_change=_sync_l2_p_gauge)
+        eq_t_liq = c2.number_input("Θερμ. υγρού Tᵤᵧᵣ (°C)", step=0.5, max_value=2000.0, key="l2_eq_tl")
+        eq_t_vap = c3.number_input("Θερμ. ατμού Tₐₜₘ (°C)", step=0.5, max_value=2000.0, key="l2_eq_tv")
+        eq_p_barom = c4.number_input("Βαρομετρική πίεση Pₐₜₘ (hPa)", min_value=500.0, max_value=2000.0, step=1.0, key="l2_eq_pb")
 
         c5, c6, c7, c8, c9 = st.columns([1, 1, 1, 1, 2])
-        p1_gauge_kpa = c5.number_input("Πίεση βρασμού P₁,ₘₐₙ (kPa)", step=1.0, key="l2_p1_g")
-        q_crit_watt = c6.number_input("Κρίσιμη ισχύς Q̇𝒸ᵣᵢₜ (W)", min_value=0.0, step=5.0, key="l2_q_crit")
-        q_first_bubble_w = c7.number_input("Ισχύς 1ης φυσαλίδας (W)", min_value=0.0, step=1.0, key="l2_q_fb")
-        q_film_boiling_w = c8.number_input("Ισχύς μετάβασης σε βρασμό υμένα (W)", min_value=0.0, step=1.0, key="l2_q_film")
+        p1_gauge_kpa = c5.number_input("Πίεση βρασμού P₁,ₘₐₙ (kPa)", step=1.0, max_value=5000.0, key="l2_p1_g")
+        q_crit_watt = c6.number_input("Κρίσιμη ισχύς Q̇𝒸ᵣᵢₜ (W)", min_value=0.0, max_value=1_000_000.0, step=5.0, key="l2_q_crit")
+        q_first_bubble_w = c7.number_input("Ισχύς 1ης φυσαλίδας (W)", min_value=0.0, max_value=1_000_000.0, step=1.0, key="l2_q_fb")
+        q_film_boiling_w = c8.number_input("Ισχύς μετάβασης σε βρασμό υμένα (W)", min_value=0.0, max_value=1_000_000.0, step=1.0, key="l2_q_film")
         chf_p_str = c9.text_input(
             "Πιέσεις κορεσμού για q̇ₘₐₓ (kPa, διαχωρισμένες με κόμμα)",
             key="l2_chf_p",
@@ -178,28 +196,31 @@ def render():
 
     with st.expander("4. Μετρήσεις Συμπύκνωσης", expanded=True):
         sc1, sc2, sc3, sc4, sc5, sc6, sc7 = st.columns(7)
-        cond_p_gauge = sc1.number_input("Pₘₐₙ (kPa)", step=0.5, key="l2_cp")
-        cond_q_watt = sc2.number_input("Q̇ₑ (W)", min_value=0.0, step=5.0, key="l2_cq")
-        cond_t_in = sc3.number_input("tᵢₙ,w (°C)", step=0.5, key="l2_cti")
-        cond_t_out = sc4.number_input("tₒᵤₜ,w (°C)", step=0.5, key="l2_cto")
-        cond_t_vap = sc5.number_input("Tₐₜₘ (°C)", step=0.5, key="l2_ctv")
-        cond_t_liq = sc6.number_input("Tᵤᵧᵣ (°C)", step=0.5, key="l2_ctl")
-        cond_m_w = sc7.number_input("ṁw (g/s)", min_value=0.0, step=0.1, key="l2_cmw")
+        cond_p_gauge = sc1.number_input("Pₘₐₙ (kPa)", step=0.5, max_value=5000.0, key="l2_cp")
+        cond_q_watt = sc2.number_input("Q̇ₑ (W)", min_value=0.0, max_value=1_000_000.0, step=5.0, key="l2_cq")
+        cond_t_in = sc3.number_input("tᵢₙ,w (°C)", step=0.5, max_value=2000.0, key="l2_cti")
+        cond_t_out = sc4.number_input("tₒᵤₜ,w (°C)", step=0.5, max_value=2000.0, key="l2_cto")
+        cond_t_vap = sc5.number_input("Tₐₜₘ (°C)", step=0.5, max_value=2000.0, key="l2_ctv")
+        cond_t_liq = sc6.number_input("Tᵤᵧᵣ (°C)", step=0.5, max_value=2000.0, key="l2_ctl")
+        cond_m_w = sc7.number_input("ṁw (g/s)", min_value=0.0, max_value=100_000.0, step=0.1, key="l2_cmw")
 
     if st.button("🚀 Εκτέλεση Υπολογισμών (Άσκηση 2)", type="primary", use_container_width=True):
         st.session_state.lab2_ai_review = None
-        if not _has_valid_data(edited_boil, edited_sat, q_crit_watt, cond_q_watt, cond_m_w):
+        chf_pressures, skipped_chf = _parse_chf_pressures(chf_p_str)
+        st.session_state["l2_chf_skipped"] = skipped_chf
+        row_errors = dataframe_row_limit_errors(
+            [
+                (edited_boil, "Πίνακας Βρασμού"),
+                (edited_sat, "Πίνακας Κορεσμού"),
+            ]
+        )
+        if row_errors:
             st.session_state.lab2_out = None
+            st.session_state["lab2_calc_error"] = row_errors
+        elif not _has_valid_data(edited_boil, edited_sat, q_crit_watt, cond_q_watt, cond_m_w):
+            st.session_state.lab2_out = None
+            st.session_state["lab2_calc_error"] = None
         else:
-            chf_pressures = []
-            for tok in chf_p_str.split(","):
-                tok = tok.strip()
-                if tok:
-                    try:
-                        chf_pressures.append(float(tok))
-                    except ValueError:
-                        pass
-
             eq_data = {
                 "p_gauge_kpa": eq_p_gauge,
                 "t_liquid_c": eq_t_liq,
@@ -217,19 +238,42 @@ def render():
                 "t_liquid": cond_t_liq,
                 "m_w_gs": cond_m_w,
             }
-            lab2 = BoilingCondensationLab(
-                eq_data=eq_data,
-                boiling_df=edited_boil,
-                p1_gauge_kpa=p1_gauge_kpa,
-                q_crit_watt=q_crit_watt,
-                sat_df=edited_sat,
-                cond_data=cond_data,
-                chf_pressures_kpa=chf_pressures,
-            )
-            st.session_state.lab2_out = {
-                "lab": lab2,
-                "docx_bytes": lab2.generate_docx().getvalue(),
-            }
+            try:
+                lab2 = BoilingCondensationLab(
+                    eq_data=eq_data,
+                    boiling_df=edited_boil,
+                    p1_gauge_kpa=p1_gauge_kpa,
+                    q_crit_watt=q_crit_watt,
+                    sat_df=edited_sat,
+                    cond_data=cond_data,
+                    chf_pressures_kpa=chf_pressures,
+                )
+                docx_bytes = lab2.generate_docx().getvalue()
+            except (ValueError, KeyError, TypeError, ZeroDivisionError) as exc:
+                st.session_state.lab2_out = None
+                st.session_state["lab2_calc_error"] = (
+                    f"Σφάλμα κατά την επεξεργασία των δεδομένων: {exc}"
+                )
+            else:
+                st.session_state["lab2_calc_error"] = None
+                st.session_state.lab2_out = {
+                    "lab": lab2,
+                    "docx_bytes": docx_bytes,
+                }
+
+    skipped_chf = st.session_state.get("l2_chf_skipped") or []
+    if skipped_chf:
+        st.warning(
+            "Παραλείφθηκαν μη έγκυρες τιμές στο πεδίο πιέσεων κορεσμού για q̇ₘₐₓ: "
+            + ", ".join(skipped_chf)
+            + ". Εισάγετε μόνο αριθμούς διαχωρισμένους με κόμμα (π.χ. 60, 100, 140)."
+        )
+
+    calc_error = st.session_state.get("lab2_calc_error")
+    if calc_error:
+        for msg in calc_error if isinstance(calc_error, list) else [calc_error]:
+            st.error(msg)
+        return None
 
     if st.session_state.lab2_out is None:
         st.info("Εισάγετε τις πειραματικές σας μετρήσεις στους παραπάνω πίνακες για να εκτελεστούν οι υπολογισμοί.")

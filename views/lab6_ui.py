@@ -10,6 +10,7 @@ import pandas as pd
 import streamlit as st
 
 from labs.lab6_fluid_pumps import Lab6FluidPumps
+from utils.security import dataframe_row_limit_errors
 
 
 def _zero_datasets() -> dict[str, pd.DataFrame]:
@@ -218,17 +219,18 @@ def render() -> dict | None:
         with c1:
             st.markdown("**Περιβάλλον & Ρευστά**")
             t_amb_c = st.number_input(
-                "Θερμοκρασία Tₐₘᵦ (°C)", value=20.0, step=0.5, key="l6_tamb"
+                "Θερμοκρασία Tₐₘᵦ (°C)", value=20.0, max_value=2000.0, step=0.5, key="l6_tamb"
             )
             p_atm_pa = st.number_input(
-                "Ατμ. πίεση Pₐₜₘ (Pa)", value=101325.0, step=100.0, key="l6_patm"
+                "Ατμ. πίεση Pₐₜₘ (Pa)", value=101325.0, max_value=2_000_000.0, step=100.0, key="l6_patm"
             )
             rho_water = st.number_input(
-                "Πυκνότητα νερού ρ (kg/m³)", value=998.2, step=0.5, key="l6_rhow"
+                "Πυκνότητα νερού ρ (kg/m³)", value=998.2, max_value=100_000.0, step=0.5, key="l6_rhow"
             )
             mu_oil_pas = st.number_input(
                 "Ιξώδες λαδιού μ (Pa·s)",
                 value=0.40,
+                max_value=100_000.0,
                 step=0.05,
                 format="%.2f",
                 key="l6_muoil",
@@ -237,38 +239,40 @@ def render() -> dict | None:
         with c2:
             st.markdown("**Σταθμός Α (Αέρας)**")
             pipe_d_mm = st.number_input(
-                "Διάμετρος σωλήνα D (mm)", value=12.7, step=0.1, key="l6_piped"
+                "Διάμετρος σωλήνα D (mm)", value=12.7, max_value=10000.0, step=0.1, key="l6_piped"
             )
             pipe_l_89_m = st.number_input(
-                "Μήκος τμήματος 8–9 L (m)", value=1.87, step=0.05, key="l6_pipel"
+                "Μήκος τμήματος 8–9 L (m)", value=1.87, max_value=10000.0, step=0.05, key="l6_pipel"
             )
             rot_ref = st.number_input(
-                "Ένδειξη πλωτήρα απωλειών E", step=0.5, key="l6_rotref"
+                "Ένδειξη πλωτήρα απωλειών E", max_value=10000.0, step=0.5, key="l6_rotref"
             )
             orifice_ref_ma = st.number_input(
-                "Ρεύμα orifice απωλειών I (mA)", step=0.1, key="l6_iref"
+                "Ρεύμα orifice απωλειών I (mA)", max_value=1000.0, step=0.1, key="l6_iref"
             )
             k_elbow_lit = st.number_input(
-                "Βιβλ. K γωνίας 90°", value=0.74, step=0.02, key="l6_kelbow"
+                "Βιβλ. K γωνίας 90°", value=0.74, max_value=1000.0, step=0.02, key="l6_kelbow"
             )
 
         with c3:
             st.markdown("**Σταθμός Β (Φυγοκεντρικές)**")
             p_cav_bar = st.number_input(
                 "Πίεση σπηλαίωσης P𝒸ₐᵥ (bar)",
+                max_value=1000.0,
                 step=0.05,
                 format="%.2f",
                 key="l6_pcav",
             )
             q1_max_lmin = st.number_input(
-                "Q₁,ₘₐₓ @ 100 (L/min)", value=16.0, step=0.5, key="l6_q1max"
+                "Q₁,ₘₐₓ @ 100 (L/min)", value=16.0, max_value=1_000_000.0, step=0.5, key="l6_q1max"
             )
             q2_max_lmin = st.number_input(
-                "Q₂,ₘₐₓ @ 250 (L/min)", value=21.2, step=0.5, key="l6_q2max"
+                "Q₂,ₘₐₓ @ 250 (L/min)", value=21.2, max_value=1_000_000.0, step=0.5, key="l6_q2max"
             )
             z_tank_m = st.number_input(
                 "Στάθμη δεξαμενής zₜₐₙₖ (m)",
                 value=-1.07,
+                max_value=10000.0,
                 step=0.05,
                 format="%.2f",
                 key="l6_ztank",
@@ -276,6 +280,7 @@ def render() -> dict | None:
             dz_pump_m = st.number_input(
                 "Υψομ. διαφορά αντλίας Δz (m)",
                 value=0.59,
+                max_value=10000.0,
                 step=0.05,
                 format="%.2f",
                 key="l6_dzp",
@@ -284,21 +289,22 @@ def render() -> dict | None:
         with c4:
             st.markdown("**Σταθμός Γ (Θετικής Εκτόπισης)**")
             gear_q_max = st.number_input(
-                "Qₘₐₓ γραναζωτής @ 100 (L/min)", value=10.8, step=0.2, key="l6_gqmax"
+                "Qₘₐₓ γραναζωτής @ 100 (L/min)", value=10.8, max_value=1_000_000.0, step=0.2, key="l6_gqmax"
             )
             gear_vd_in = st.number_input(
                 "Εκτόπισμα Vd (cm³/rev, 0=αυτόματο)",
                 value=0.0,
                 min_value=0.0,
+                max_value=1_000_000.0,
                 step=1.0,
                 key="l6_gvd",
             )
             st.caption("Υπολογιστής όγκου δεξαμενής διαφραγματικής:")
             tank_d_cm = st.number_input(
-                "Διάμετρος δοχείου d (cm)", value=22.0, step=0.5, key="l6_td"
+                "Διάμετρος δοχείου d (cm)", value=22.0, max_value=10000.0, step=0.5, key="l6_td"
             )
             tank_h_cm = st.number_input(
-                "Ύψος πλήρωσης h (cm)", value=23.0, step=0.5, key="l6_th"
+                "Ύψος πλήρωσης h (cm)", value=23.0, max_value=10000.0, step=0.5, key="l6_th"
             )
             calc_v_lit = (
                 (math.pi * ((tank_d_cm / 100.0) ** 2) / 4.0)
@@ -461,6 +467,23 @@ def render() -> dict | None:
     # =========================================================================
     # Έλεγχος ύπαρξης δεδομένων & Εκτέλεση Υπολογισμών Backend
     # =========================================================================
+    row_errors = dataframe_row_limit_errors(
+        [
+            (calib_ed, "Σταθμός Α - Βαθμονόμηση"),
+            (losses_ed, "Σταθμός Α - Απώλειες"),
+            (pump1_ed, "Σταθμός Β - Αντλία 1"),
+            (par_ed, "Σταθμός Β - Παράλληλα"),
+            (ser_ed, "Σταθμός Β - Σε Σειρά"),
+            (dia_ed, "Σταθμός Γ - Διαφραγματική"),
+            (gear_ed, "Σταθμός Γ - Γραναζωτή"),
+        ]
+    )
+    if row_errors:
+        st.session_state["lab6_out"] = None
+        for msg in row_errors:
+            st.error(msg)
+        return None
+
     if not _has_valid_lab6_data(calib_ed, losses_ed, pump1_ed, par_ed, ser_ed, dia_ed, gear_ed):
         st.session_state["lab6_out"] = None
         msg = "Εισάγετε τις πειραματικές σας μετρήσεις στους παραπάνω πίνακες για να εκτελεστούν οι υπολογισμοί."

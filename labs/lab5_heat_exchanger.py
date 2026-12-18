@@ -13,7 +13,7 @@ from utils.docx_helpers import (
     add_styled_table,
     create_lab_document,
 )
-from utils.security import validate_dataframe_bounds
+from utils.security import enforce_dataframe_row_limits, validate_dataframe_bounds
 
 
 class HeatExchangerFinalReport:
@@ -36,6 +36,12 @@ class HeatExchangerFinalReport:
     _FT_TURB_GRID = np.array([0.00021, 0.00027, 0.00025, 0.000215, 0.00018, 0.000145, 0.000125, 0.000108, 0.000092, 0.000083])
 
     def __init__(self, constants: dict, trans_df: pd.DataFrame, steady_df: pd.DataFrame):
+        enforce_dataframe_row_limits(
+            [
+                (trans_df, "Μεταβατική Κατάσταση"),
+                (steady_df, "Μόνιμη Κατάσταση"),
+            ]
+        )
         self.c = constants
         self.trans_raw = trans_df.copy()
         self.steady_raw = steady_df.copy()

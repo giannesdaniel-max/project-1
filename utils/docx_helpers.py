@@ -3,6 +3,20 @@
 import re
 
 import pandas as pd
+
+
+def _format_table_cell(value) -> str:
+    """Show missing numeric cells as an em dash instead of the literal text 'nan'."""
+    if value is None:
+        return "—"
+    if isinstance(value, str):
+        return "—" if value.strip().lower() == "nan" else value
+    try:
+        if bool(pd.isna(value)):
+            return "—"
+    except (TypeError, ValueError):
+        pass
+    return str(value)
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Pt
@@ -106,7 +120,7 @@ def add_styled_table(doc: Document, df: pd.DataFrame, font_size: int = 8):
         for i, col_name in enumerate(df.columns):
             p = row_cells[i].paragraphs[0]
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            format_docx_runs(p, str(row[col_name]), font_size=font_size)
+            format_docx_runs(p, _format_table_cell(row[col_name]), font_size=font_size)
 
 
 def create_lab_document(title: str) -> Document:
