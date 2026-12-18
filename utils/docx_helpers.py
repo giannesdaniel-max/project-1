@@ -3,6 +3,20 @@
 import re
 
 import pandas as pd
+
+
+def _format_table_cell(value) -> str:
+    """Show missing numeric cells as an em dash instead of the literal text 'nan'."""
+    if value is None:
+        return "—"
+    if isinstance(value, str):
+        return "—" if value.strip().lower() == "nan" else value
+    try:
+        if bool(pd.isna(value)):
+            return "—"
+    except (TypeError, ValueError):
+        pass
+    return str(value)
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Pt
@@ -84,6 +98,41 @@ def add_formatted_paragraph(
     return p
 
 
+def add_table_caption(doc: Document, text: str):
+    """Bold caption placed immediately above a Word table."""
+    p = doc.add_paragraph()
+    p.paragraph_format.space_before = Pt(12)
+    p.paragraph_format.space_after = Pt(4)
+    format_docx_runs(p, text, bold=True, font_size=11)
+    return p
+
+
+def add_figure_caption(doc: Document, text: str):
+    """Centered caption placed immediately below a Word figure."""
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.paragraph_format.space_before = Pt(2)
+    p.paragraph_format.space_after = Pt(12)
+    format_docx_runs(p, text, bold=False, font_size=10)
+    return p
+
+
+class CaptionSequence:
+    """Sequential Πίνακας / Διάγραμμα numbers for one report."""
+
+    def __init__(self) -> None:
+        self.tables = 0
+        self.figures = 0
+
+    def table(self, doc: Document, title: str):
+        self.tables += 1
+        return add_table_caption(doc, f"Πίνακας {self.tables}: {title}")
+
+    def figure(self, doc: Document, title: str):
+        self.figures += 1
+        return add_figure_caption(doc, f"Διάγραμμα {self.figures}: {title}")
+
+
 def add_formatted_heading(doc: Document, text: str, level: int = 1):
     """Add a heading to a Word document with real subscript/superscript runs."""
     h = doc.add_heading("", level=level)
@@ -106,7 +155,7 @@ def add_styled_table(doc: Document, df: pd.DataFrame, font_size: int = 8):
         for i, col_name in enumerate(df.columns):
             p = row_cells[i].paragraphs[0]
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            format_docx_runs(p, str(row[col_name]), font_size=font_size)
+            format_docx_runs(p, _format_table_cell(row[col_name]), font_size=font_size)
 
 
 def create_lab_document(title: str) -> Document:

@@ -3,6 +3,8 @@ import pandas as pd
 import streamlit as st
 
 from labs.lab7_heat_transfer import HeatTransferFinalReport
+from utils.security import dataframe_row_limit_errors
+from views.ui_common import empty_state, kpi_row, lab_header, sample_data_bar, section_title, warnings_block
 
 
 def _zero_lab7_df() -> pd.DataFrame:
@@ -127,6 +129,42 @@ def _sample_lab7_df() -> pd.DataFrame:
     )
 
 
+def _format_measurement_steps_text(rep: HeatTransferFinalReport, r: pd.Series) -> str:
+    """On-screen steps for the appendix. The Word report keeps its own OMML writer."""
+    V = float(r["V (Volt)"])
+    dP = float(r["ΔP (mmH2O)"])
+    Ta = float(r["Ta (°C)"])
+    Ts = float(r["Ts (°C)"])
+    Q = float(r["Q (W)"])
+    Phi = float(r["Φ (W/m²)"])
+    dT = float(r["Ts - Ta (°C)"])
+    u = float(r["U (m/s)"])
+    nu = float(r["ν (m²/s)"])
+    k_air = float(r["k (W/m·K)"])
+    Pr = float(r["N_Pr"])
+    Re = float(r["N_Re"])
+    Nu = float(r["N_Nu"])
+    h_exp = float(r["h_πειρ (W/m² °C)"])
+    h_th = float(r["h_θεωρ (W/m² °C)"])
+    return "\n".join(
+        [
+            f"i. Q̇ = V² / R = ({V:.1f} V)² / {rep.R:.1f} Ω = {Q:.3f} W",
+            f"ii. A = π · D · L = {rep.A:.6f} m²",
+            f"    Φ = Q̇ / A = {Q:.3f} / {rep.A:.6f} = {Phi:.3f} W/m²",
+            f"iii. Ts − Ta = {Ts:.1f} − {Ta:.1f} = {dT:.1f} °C",
+            (
+                "iv. u = 74.294 · √[((Ta + 273.15) · ΔP) / p] = "
+                f"{u:.3f} m/s  (ΔP = {dP:.1f} mmH₂O)"
+            ),
+            f"v. N_Re = u · D / ν = {Re:.0f}  (ν = {nu * 1e6:.2f}·10⁻⁶ m²/s)",
+            f"vi. h_πειρ = Q̇ / [A · (Ts − Ta)] = {h_exp:.3f} W/(m²·°C)",
+            f"vii. N_Nu = (0.45·N_Re^0.5 + 0.06·N_Re^0.666) · N_Pr^0.4 = {Nu:.3f}",
+            f"     (k = {k_air:.4f} W/(m·°C), N_Pr = {Pr:.4f})",
+            f"     h_θεωρ = N_Nu · k / D = {h_th:.3f} W/(m²·°C)",
+        ]
+    )
+
+
 def _render_fig(fig) -> None:
     if fig is not None:
         st.pyplot(fig, use_container_width=True)
@@ -134,39 +172,58 @@ def _render_fig(fig) -> None:
 
 
 def render():
-    st.header("Άσκηση 7: Συντελεστής Μεταφοράς Θερμότητας")
+    lab_header(
+        "7",
+        "Συντελεστής μεταφοράς θερμότητας",
+        "Συναγωγή σε κύλινδρο και σύγκριση πειραματικού και θεωρητικού συντελεστή.",
+    )
 
     if "lab7_meas_df" not in st.session_state:
         st.session_state["lab7_meas_df"] = _zero_lab7_df()
 
-    with st.expander("Δοκιμή με ενδεικτικά δεδομένα"):
-        st.caption(
-            "Μπορείτε να φορτώσετε ενδεικτικές πειραματικές μετρήσεις για να δείτε τη λειτουργία της εφαρμογής."
-        )
-        if st.button("Φόρτωση ενδεικτικών δεδομένων", key="l7_load_sample"):
+    if sample_data_bar("l7_load_sample"):
             st.session_state["lab7_meas_df"] = _sample_lab7_df()
             st.session_state.pop("lab7_meas_ed", None)
             st.session_state.lab7_out = None
             st.session_state.lab7_ai_review = None
+            st.session_state["lab7_calc_error"] = None
             st.rerun()
 
     with st.expander("1. Σταθερές Διάταξης", expanded=True):
-        c1, c2, c3, c4, c5 = st.columns(5)
+        c1, c2, c3, c4 = st.columns(4)
         D_mm = c1.number_input(
-            "Διάμετρος κυλίνδρου D (mm)", value=15.8, min_value=0.1, step=0.1
+            "Διάμετρος κυλίνδρου D (mm)",
+            value=15.8,
+            min_value=0.1,
+            max_value=10000.0,
+            step=0.1,
         )
         L_mm = c2.number_input(
-            "Μήκος κυλίνδρου L (mm)", value=62.5, min_value=0.1, step=0.1
+            "Μήκος κυλίνδρου L (mm)",
+            value=62.5,
+            min_value=0.1,
+            max_value=10000.0,
+            step=0.1,
         )
-        R_ohm = c3.number_input("Αντίσταση R (Ω)", value=66.0, min_value=0.1, step=0.5)
+        R_ohm = c3.number_input(
+            "Αντίσταση R (Ω)", value=66.0, min_value=0.1, max_value=1_000_000.0, step=0.5
+        )
         p_amb = c4.number_input(
-            "Πίεση περιβάλλοντος p (Pa)", value=101325.0, min_value=50000.0, step=100.0
+            "Πίεση περιβάλλοντος p (Pa)",
+            value=101325.0,
+            min_value=50000.0,
+            max_value=2_000_000.0,
+            step=100.0,
         )
-        rep_meas_num = c5.number_input(
-            "Αντιπροσωπευτικό πείραμα (#)", value=1, min_value=1, step=1
+        rep_meas_num = st.number_input(
+            "Αντιπροσωπευτικό πείραμα (#)",
+            value=1,
+            min_value=1,
+            max_value=10000,
+            step=1,
         )
 
-    st.subheader("2. Πειραματικές Μετρήσεις")
+    section_title("2. Πειραματικές μετρήσεις")
     st.caption(
         "Συμπλήρωσε τα 4 μετρούμενα μεγέθη (V, ΔP, Tₐ, Tₛ) και όρισε τη σειρά πειράματος. "
         "Οι στήλες ν, k και Nₚᵣ είναι προαιρετικές (0.0 = αυτόματος υπολογισμός σε 1 atm)."
@@ -194,33 +251,52 @@ def render():
     )
 
     if st.button(
-        "🚀 Εκτέλεση Υπολογισμών (Άσκηση 7)", type="primary", use_container_width=True
+        "Εκτέλεση Υπολογισμών (Άσκηση 7)", type="primary", use_container_width=True
     ):
         st.session_state.lab7_ai_review = None
-        constants7 = {
-            "D_mm": D_mm,
-            "L_mm": L_mm,
-            "R_ohm": R_ohm,
-            "p_amb": p_amb,
-            "rep_meas_num": rep_meas_num,
-        }
-        rep7 = HeatTransferFinalReport(constants7, edited_lab7)
-        res7_df = rep7.calculate()
-
-        if res7_df.empty:
+        row_errors = dataframe_row_limit_errors(
+            [(edited_lab7, "Πειραματικές Μετρήσεις")]
+        )
+        if row_errors:
             st.session_state.lab7_out = None
+            st.session_state["lab7_calc_error"] = row_errors
         else:
-            st.session_state.lab7_out = {
-                "report": rep7,
-                "res_df": res7_df,
-                "summary": rep7.summary,
-                "docx_bytes": rep7.generate_docx().getvalue(),
+            constants7 = {
+                "D_mm": D_mm,
+                "L_mm": L_mm,
+                "R_ohm": R_ohm,
+                "p_amb": p_amb,
+                "rep_meas_num": rep_meas_num,
             }
+            try:
+                rep7 = HeatTransferFinalReport(constants7, edited_lab7)
+                res7_df = rep7.calculate()
+                docx_bytes = None if res7_df.empty else rep7.generate_docx().getvalue()
+            except (ValueError, KeyError, TypeError, ZeroDivisionError) as exc:
+                st.session_state.lab7_out = None
+                st.session_state["lab7_calc_error"] = (
+                    f"Σφάλμα κατά την επεξεργασία των δεδομένων: {exc}"
+                )
+            else:
+                st.session_state["lab7_calc_error"] = None
+                if res7_df.empty:
+                    st.session_state.lab7_out = None
+                else:
+                    st.session_state.lab7_out = {
+                        "report": rep7,
+                        "res_df": res7_df,
+                        "summary": rep7.summary,
+                        "docx_bytes": docx_bytes,
+                    }
+
+    calc_error = st.session_state.get("lab7_calc_error")
+    if calc_error:
+        for msg in calc_error if isinstance(calc_error, list) else [calc_error]:
+            st.error(msg)
+        return None
 
     if st.session_state.lab7_out is None:
-        st.info(
-            "Εισάγετε τις πειραματικές σας μετρήσεις στους παραπάνω πίνακες για να εκτελεστούν οι υπολογισμοί."
-        )
+        empty_state("Εισάγετε τις πειραματικές σας μετρήσεις για να εκτελεστούν οι υπολογισμοί.")
         return None
 
     out7 = st.session_state.lab7_out
@@ -228,29 +304,24 @@ def render():
     res7_df = out7["res_df"]
     rep7 = out7["report"]
 
-    for w_msg in rep7.validate_physical_bounds():
-        st.warning(f"⚠️ {w_msg}")
+    warnings_block(rep7.validate_physical_bounds())
 
-    st.divider()
-    st.subheader("3. Αποτελέσματα & Εξαγωγή Αναφοράς")
-
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Μέσος hπₑᵢᵣ", f"{s7['h_exp_mean']:.2f} W/m²·°C")
-    k2.metric(
-        "Μέσος hθₑωᵣ",
-        f"{s7['h_th_mean']:.2f} W/m²·°C",
-        f"{s7['err_mean_pct']:.2f}% μέση απόκλιση",
+    section_title("Αποτελέσματα")
+    kpi_row(
+        [
+            ("Μέσος hπειρ", f"{s7['h_exp_mean']:.2f} W/m²·°C"),
+            (
+                "Μέσος hθεωρ",
+                f"{s7['h_th_mean']:.2f} W/m²·°C",
+                f"{s7['err_mean_pct']:.2f}% μέση απόκλιση",
+            ),
+            ("Επιφάνεια A", f"{s7['A_m2']:.6f} m²"),
+            ("Εύρος NRe", f"{s7['Re_min']:.0f} – {s7['Re_max']:.0f}"),
+        ]
     )
-    k3.metric("Επιφάνεια A", f"{s7['A_m2']:.6f} m²")
-    k4.metric("Εύρος Nᵣₑ", f"{s7['Re_min']:.0f} – {s7['Re_max']:.0f}")
 
     tab1, tab2, tab3, tab4 = st.tabs(
-        [
-            "📝 Υπολογισμοί (i–vii)",
-            "📊 Διαγράμματα (viii–ix)",
-            "📋 Πίνακας Αποτελεσμάτων",
-            "📑 Παράρτημα (Όλες οι Πράξεις)",
-        ]
+        ["Υπολογισμοί", "Διαγράμματα", "Πίνακες", "Παράρτημα"]
     )
 
     with tab1:
@@ -319,7 +390,7 @@ def render():
             with st.expander(
                 f"Πείραμα #{int(r['Αριθμός πειράματος'])} ({r['Σειρά Πειράματος']})"
             ):
-                st.code(rep7._format_measurement_steps(r), language="text")
+                st.code(_format_measurement_steps_text(rep7, r), language="text")
 
     return {
         "lab_key": "lab7",

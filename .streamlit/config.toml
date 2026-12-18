@@ -1,4 +1,4 @@
-﻿[server]
+[server]
 enableXsrfProtection = true
 enableCORS = true
 maxUploadSize = 5
@@ -8,3 +8,10 @@ showErrorDetails = false
 
 [browser]
 gatherUsageStats = false
+
+[theme]
+primaryColor = "#053F67"
+backgroundColor = "#FBFBFB"
+secondaryBackgroundColor = "#F0F1F4"
+textColor = "#2A2A2A"
+font = "sans serif"
