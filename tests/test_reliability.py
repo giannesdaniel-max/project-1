@@ -132,6 +132,11 @@ def _repeat(df: pd.DataFrame, n_rows: int) -> pd.DataFrame:
     return pd.concat([df] * copies, ignore_index=True).iloc[:n_rows].reset_index(drop=True)
 
 
+def test_gitignore_excludes_streamlit_secrets():
+    ignored = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert ".streamlit/secrets.toml" in ignored
+
+
 def test_config_toml_is_utf8_without_bom_and_parses():
     raw = (ROOT / ".streamlit" / "config.toml").read_bytes()
     assert not raw.startswith(b"\xef\xbb\xbf")
