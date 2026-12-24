@@ -178,7 +178,7 @@ def test_requirements_are_utf8_with_unchanged_pins():
         "google-genai==3.6.1",
         "matplotlib==3.11.2",
         "numpy==2.5.4",
-        "pandas==3.1.1",
+        "pandas==3.1.2",
         "python-docx==1.2.0",
         "streamlit==1.67.0",
     ]
