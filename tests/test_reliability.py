@@ -131,6 +131,18 @@ def _repeat(df: pd.DataFrame, n: int) -> pd.DataFrame:
     return pd.concat([df.iloc[[0]]] * n, ignore_index=True)
 
 
+def test_gitignore_excludes_streamlit_secrets():
+    ignored = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert ".streamlit/secrets.toml" in ignored
+
+
+def test_devcontainer_keeps_streamlit_cors_and_xsrf_enabled():
+    raw = (ROOT / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8")
+    assert "streamlit run app.py" in raw
+    assert "--server.enableCORS false" not in raw
+    assert "--server.enableXsrfProtection false" not in raw
+
+
 def test_config_toml_is_utf8_without_bom():
     raw = (ROOT / ".streamlit" / "config.toml").read_bytes()
     assert not raw.startswith(b"\xef\xbb\xbf")
