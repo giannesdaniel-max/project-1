@@ -12,9 +12,9 @@ Labs 1 and 4 are not in this repo. The five exercises that are here:
 - **Lab 3, fluidized bed.** Sieve analysis and Sauter mean diameter, pressure drop across the bed, and minimum fluidization velocity compared with Ergun and Wen-Yu.
 - **Lab 5, heat exchanger.** 1-2 shell-and-tube exchanger. Time to steady state, then heat duties, corrected LMTD, and Kern film coefficients and pressure drops.
 - **Lab 6, fluid mechanics and pumps.** Station A calibrates the rotameter, orifice, and current meter, then looks at pipe losses and the Darcy friction factor. Station B is centrifugal pumps in single, series, and parallel duty, including NPSH and cavitation. Station C is the diaphragm and gear pumps.
-- **Lab 7, heat transfer coefficient.** Heated cylinder in cross-flow air. Experimental \(h\) from the heater power, and a theoretical \(h\) from the Nusselt correlation in `labs/lab7_heat_transfer.py`.
+- **Lab 7, heat transfer coefficient.** Heated cylinder in cross-flow air. Experimental $h$ from the heater power, and a theoretical $h$ from the Nusselt correlation in `labs/lab7_heat_transfer.py`.
 
-Each lab page opens with zeros. There is a button that loads sample numbers if you only want to see the calculation path. After a successful run you can download a `.docx` with the tables, plots, and worked substitutions.
+Each lab page opens with zeros. There is a button that loads sample numbers if you only want to see the calculation path. You can also download the measurement tables as JSON or CSV and load them again after a refresh. After a successful run you can download a `.docx` with the tables, plots, and worked substitutions.
 
 ## Run it
 
@@ -59,3 +59,5 @@ GitHub Actions runs those tests on Python 3.12 and then `pip-audit` on `requirem
 - `tests/` — regression tests
 
 The home page has a short terms-of-use note. The app is there to check the numbers. The report you hand in is still yours.
+
+The source is under the copyright notice in `LICENSE`. Copying, redistribution, or commercial use needs the author's permission.
