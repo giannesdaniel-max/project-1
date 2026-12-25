@@ -4,13 +4,82 @@ from __future__ import annotations
 
 import math
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import streamlit as st
 
 from labs.lab6_fluid_pumps import Lab6FluidPumps
-from views.ui_common import empty_state, kpi_row, lab_header, sample_data_bar, section_title, warnings_block
+from views.ui_common import (
+    empty_state,
+    kpi_row,
+    lab_header,
+    measurement_session_bar,
+    render_fig,
+    sample_data_bar,
+    section_title,
+    warnings_block,
+)
+
+
+_LAB6_TABLE_SPECS = {
+    "calib": {
+        "label": "Βαθμονόμηση ροομέτρων",
+        "columns": ["rotameter_E", "I_mA", "dP_34_mmWS", "V_lit", "t_sec"],
+    },
+    "losses": {
+        "label": "Μετρήσεις απωλειών",
+        "columns": [
+            "valve_opening_pct",
+            "dP_12_mmWS",
+            "dP_34_mmWS",
+            "dP_56_mmWS",
+            "dP_78_mmWS",
+            "dP_89_mmWS",
+        ],
+    },
+    "pump1": {
+        "label": "Αντλία 1",
+        "columns": ["line", "Q1_ind", "P_in_bar", "P_in1_bar", "P_out1_bar", "P_out_bar"],
+        "text_columns": ["line"],
+    },
+    "parallel": {
+        "label": "Παράλληλη σύνδεση",
+        "columns": [
+            "line",
+            "Q1_ind",
+            "Q2_ind",
+            "P_in_bar",
+            "P_in1_bar",
+            "P_out1_bar",
+            "P_in2_bar",
+            "P_out2_bar",
+            "P_out_bar",
+        ],
+        "text_columns": ["line"],
+    },
+    "series": {
+        "label": "Σύνδεση σε σειρά",
+        "columns": [
+            "line",
+            "Q2_ind",
+            "P_in_bar",
+            "P_in1_bar",
+            "P_out1_bar",
+            "P_in2_bar",
+            "P_out2_bar",
+            "P_out_bar",
+        ],
+        "text_columns": ["line"],
+    },
+    "diaphragm": {
+        "label": "Αντλία διαφράγματος",
+        "columns": ["P_air_bar", "V1_lit", "t1_sec", "V2_lit", "t2_sec"],
+    },
+    "gear": {
+        "label": "Γραναζωτή αντλία",
+        "columns": ["outlet_line", "Q_ind", "P_in_bar", "P_out_bar", "N_rpm"],
+    },
+}
 
 
 def _zero_datasets() -> dict[str, pd.DataFrame]:
@@ -201,12 +270,6 @@ def lab6_from_inputs(snap: dict) -> Lab6FluidPumps:
         rho_water=snap["rho_water"],
         mu_oil_pas=snap["mu_oil_pas"],
     )
-
-
-def _render_fig(fig_fn) -> None:
-    fig = fig_fn() if callable(fig_fn) else fig_fn
-    st.pyplot(fig, use_container_width=True)
-    plt.close(fig)
 
 
 def render() -> dict | None:
@@ -486,6 +549,36 @@ def render() -> dict | None:
                 key="ed_l6_gear",
             )
 
+        loaded_tables = measurement_session_bar(
+            lab_key="lab6",
+            tables={
+                "calib": calib_ed,
+                "losses": losses_ed,
+                "pump1": pump1_ed,
+                "parallel": par_ed,
+                "series": ser_ed,
+                "diaphragm": dia_ed,
+                "gear": gear_ed,
+            },
+            specs=_LAB6_TABLE_SPECS,
+        )
+        if loaded_tables is not None:
+            st.session_state["lab6_data"] = loaded_tables
+            for ed_key in (
+                "ed_l6_calib",
+                "ed_l6_losses",
+                "ed_l6_p1",
+                "ed_l6_par",
+                "ed_l6_ser",
+                "ed_l6_dia",
+                "ed_l6_gear",
+            ):
+                st.session_state.pop(ed_key, None)
+            st.session_state["lab6_calc_inputs"] = None
+            st.session_state["lab6_out"] = None
+            st.session_state["lab6_ai_review"] = None
+            st.rerun()
+
     if st.button("Εκτέλεση Υπολογισμών (Άσκηση 6)", type="primary", use_container_width=True):
         st.session_state["lab6_ai_review"] = None
         if not _has_valid_lab6_data(calib_ed, losses_ed, pump1_ed, par_ed, ser_ed, dia_ed, gear_ed):
@@ -567,12 +660,12 @@ def render() -> dict | None:
 
         p_col1, p_col2 = st.columns(2)
         with p_col1:
-            _render_fig(lab.plot_station_a_rotameter)
-            _render_fig(lab.plot_station_a_orifice_q2)
-            _render_fig(lab.plot_station_a_valve_b)
+            render_fig(lab.plot_station_a_rotameter)
+            render_fig(lab.plot_station_a_orifice_q2)
+            render_fig(lab.plot_station_a_valve_b)
         with p_col2:
-            _render_fig(lab.plot_station_a_orifice)
-            _render_fig(lab.plot_station_a_current)
+            render_fig(lab.plot_station_a_orifice)
+            render_fig(lab.plot_station_a_current)
 
     # =========================================================================
     # Tab 3: Σταθμός Β
@@ -608,9 +701,9 @@ def render() -> dict | None:
 
         g_b1, g_b2 = st.columns(2)
         with g_b1:
-            _render_fig(lab.plot_station_b_characteristics)
+            render_fig(lab.plot_station_b_characteristics)
         with g_b2:
-            _render_fig(lab.plot_station_b_power)
+            render_fig(lab.plot_station_b_power)
 
     # =========================================================================
     # Tab 4: Σταθμός Γ
@@ -645,12 +738,12 @@ def render() -> dict | None:
             lab.gear_res_df.round(3), use_container_width=True, hide_index=True
         )
 
-        _render_fig(lab.plot_station_c_diaphragm)
+        render_fig(lab.plot_station_c_diaphragm)
         g_c1, g_c2 = st.columns(2)
         with g_c1:
-            _render_fig(lab.plot_station_c_gear_p_vs_q)
+            render_fig(lab.plot_station_c_gear_p_vs_q)
         with g_c2:
-            _render_fig(lab.plot_station_c_gear_q_vs_n)
+            render_fig(lab.plot_station_c_gear_q_vs_n)
 
     # =========================================================================
     # Προετοιμασία Πακέτου Εξαγωγής για _render_common_actions στο app.py

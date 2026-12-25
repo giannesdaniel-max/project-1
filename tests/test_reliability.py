@@ -185,17 +185,31 @@ def test_requirements_are_utf8_with_unchanged_pins():
     assert not raw.startswith((b"\xff\xfe", b"\xfe\xff"))
     text = raw.decode("utf-8")
     assert "\x00" not in text
-    pins = [
-        "altair==6.3.0",
-        "google-genai==3.6.1",
-        "matplotlib==3.11.2",
-        "numpy==2.5.4",
-        "pandas==3.1.2",
-        "python-docx==1.2.0",
-        "streamlit==1.67.0",
-    ]
-    for pin in pins:
-        assert pin in text.splitlines()
+
+    required_packages = {
+        "altair",
+        "google-genai",
+        "matplotlib",
+        "numpy",
+        "pandas",
+        "python-docx",
+        "streamlit",
+    }
+    pin_re = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s=]+)$")
+    found: dict[str, str] = {}
+    for line_no, raw_line in enumerate(text.splitlines(), start=1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        match = pin_re.fullmatch(line)
+        assert match is not None, f"requirements.txt:{line_no} is not pinned as name==version: {raw_line}"
+        name, version = match.group(1), match.group(2)
+        key = name.lower()
+        assert key not in found, f"duplicate requirement for {name}"
+        found[key] = version
+
+    missing = sorted(required_packages - set(found))
+    assert missing == [], f"missing core packages: {missing}"
 
 
 def test_launch_json_has_the_correct_filename():

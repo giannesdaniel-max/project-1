@@ -1,9 +1,44 @@
-import matplotlib.pyplot as plt
 import pandas as pd
 import streamlit as st
 
 from labs.lab5_heat_exchanger import HeatExchangerFinalReport
-from views.ui_common import empty_state, kpi_row, lab_header, sample_data_bar, section_title, warnings_block
+from views.ui_common import (
+    empty_state,
+    kpi_row,
+    lab_header,
+    measurement_session_bar,
+    render_fig,
+    sample_data_bar,
+    section_title,
+    warnings_block,
+)
+
+
+_LAB5_TABLE_SPECS = {
+    "trans": {
+        "label": "Μεταβατική κατάσταση",
+        "columns": ["Χρόνος (min)", "T1 (°C)", "T2 (°C)", "T3 (°C)", "T4 (°C)"],
+    },
+    "steady": {
+        "label": "Μόνιμη κατάσταση",
+        "columns": [
+            "Thot,in (°C)",
+            "Thot,out (°C)",
+            "Tcold,in (°C)",
+            "Tcold,out (°C)",
+            "Qhot (L/hr)",
+            "Qcold (L/hr)",
+            "ΔPt,exp (bar)",
+            "ΔPs,exp (bar)",
+            "W (kW)",
+            "FG_manual",
+            "jHt_manual",
+            "jHs_manual",
+            "ft_manual",
+            "fs_manual",
+        ],
+    },
+}
 
 
 def _zero_trans_df() -> pd.DataFrame:
@@ -64,12 +99,6 @@ def _sample_steady_df() -> pd.DataFrame:
             }
         ]
     )
-
-
-def _render_fig(fig) -> None:
-    if fig is not None:
-        st.pyplot(fig, use_container_width=True)
-        plt.close(fig)
 
 
 _CALC_ERRORS = (ValueError, KeyError, TypeError, ZeroDivisionError)
@@ -156,6 +185,20 @@ def render():
             key="lab5_steady_ed",
         )
 
+    loaded_tables = measurement_session_bar(
+        lab_key="lab5",
+        tables={"trans": edited_trans, "steady": edited_steady},
+        specs=_LAB5_TABLE_SPECS,
+    )
+    if loaded_tables is not None:
+        st.session_state["lab5_trans_df"] = loaded_tables["trans"]
+        st.session_state["lab5_steady_df"] = loaded_tables["steady"]
+        st.session_state.pop("lab5_trans_ed", None)
+        st.session_state.pop("lab5_steady_ed", None)
+        st.session_state.lab5_out = None
+        st.session_state.lab5_ai_review = None
+        st.rerun()
+
     if st.button("Εκτέλεση Υπολογισμών (Άσκηση 5)", type="primary", use_container_width=True):
         st.session_state.lab5_ai_review = None
         constants5 = {
@@ -219,7 +262,7 @@ def render():
         st.latex(r"\text{vi. } \Delta P_{t,th} = " + f"{r0['ΔPt,th (Pa)']:.2f}" + r"\text{ Pa}, \quad \Delta P_{s,th} = " + f"{r0['ΔPs,th (Pa)']:.2f}" + r"\text{ Pa}")
 
     with tab2:
-        _render_fig(rep5.generate_plots())
+        render_fig(rep5.generate_plots())
 
     with tab3:
         cols_sum = ["Αριθμός πειράματος", "Qh (W)", "Qc (W)", "Qloss (W)", "Utot,exp (W/m²·K)", "Utot,th (W/m²·K)", "hdirt (W/m²·K)", "ΔPt,th (Pa)", "ΔPs,th (Pa)"]
