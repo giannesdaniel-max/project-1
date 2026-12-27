@@ -1,9 +1,29 @@
-import matplotlib.pyplot as plt
 import pandas as pd
 import streamlit as st
 
 from labs.lab3_fluidized_bed import FluidizedBedFinalReport
-from views.ui_common import empty_state, kpi_row, lab_header, sample_data_bar, section_title, warnings_block
+from views.ui_common import (
+    empty_state,
+    kpi_row,
+    lab_header,
+    measurement_session_bar,
+    render_fig,
+    sample_data_bar,
+    section_title,
+    warnings_block,
+)
+
+
+_LAB3_TABLE_SPECS = {
+    "sieve": {
+        "label": "Ανάλυση κοσκίνισης",
+        "columns": ["Άνοιγμα Κοσκίνου (mm)", "Μάζα Συγκρατηθέντος (g)"],
+    },
+    "meas": {
+        "label": "Πειραματικές μετρήσεις ρευστοποίησης",
+        "columns": ["Παροχή Q (L/h)", "h1 (mm)", "h2 (mm)", "Ύψος Κλίνης L (cm)"],
+    },
+}
 
 
 def _zero_sieve_df() -> pd.DataFrame:
@@ -52,12 +72,6 @@ def _sample_meas_df() -> pd.DataFrame:
             {"Παροχή Q (L/h)": 260.0, "h1 (mm)": 163.0, "h2 (mm)": 137.0, "Ύψος Κλίνης L (cm)": 18.7},
         ]
     )
-
-
-def _render_fig(fig) -> None:
-    if fig is not None:
-        st.pyplot(fig, use_container_width=True)
-        plt.close(fig)
 
 
 _CALC_ERRORS = (ValueError, KeyError, TypeError, ZeroDivisionError)
@@ -128,6 +142,20 @@ def render():
             key="meas_ed",
         )
 
+    loaded_tables = measurement_session_bar(
+        lab_key="lab3",
+        tables={"sieve": edited_sieve, "meas": edited_meas},
+        specs=_LAB3_TABLE_SPECS,
+    )
+    if loaded_tables is not None:
+        st.session_state["lab3_sieve_df"] = loaded_tables["sieve"]
+        st.session_state["lab3_meas_df"] = loaded_tables["meas"]
+        st.session_state.pop("sieve_ed", None)
+        st.session_state.pop("meas_ed", None)
+        st.session_state.lab3_out = None
+        st.session_state.lab3_ai_review = None
+        st.rerun()
+
     if st.button("Εκτέλεση Υπολογισμών (Άσκηση 3)", type="primary", use_container_width=True):
         st.session_state.lab3_ai_review = None
         constants = {
@@ -180,8 +208,8 @@ def render():
         st.caption(f"Κριτήριο Romero & Johanson: K(RJ) = {s['K_rj']:.3f}. {s['fluid_type']}.")
     with t2:
         fig_main, fig_sieve = report.generate_plots()
-        _render_fig(fig_main)
-        _render_fig(fig_sieve)
+        render_fig(fig_main)
+        render_fig(fig_sieve)
     with t3:
         st.dataframe(out["res_df"], use_container_width=True, hide_index=True)
     with t4:

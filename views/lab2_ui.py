@@ -1,9 +1,29 @@
-import matplotlib.pyplot as plt
 import pandas as pd
 import streamlit as st
 
 from labs.lab2_boiling_condensation import BoilingCondensationLab
-from views.ui_common import empty_state, kpi_row, lab_header, sample_data_bar, section_title, warnings_block
+from views.ui_common import (
+    empty_state,
+    kpi_row,
+    lab_header,
+    measurement_session_bar,
+    render_fig,
+    sample_data_bar,
+    section_title,
+    warnings_block,
+)
+
+
+_LAB2_TABLE_SPECS = {
+    "boil": {
+        "label": "Καμπύλη βρασμού",
+        "columns": ["Q_W", "T_liquid_C", "T_s_C"],
+    },
+    "sat": {
+        "label": "Καμπύλη κορεσμού",
+        "columns": ["P_gauge_kPa", "T_liquid_C"],
+    },
+}
 
 
 def _zero_boil_df() -> pd.DataFrame:
@@ -42,13 +62,6 @@ def _sample_sat_df() -> pd.DataFrame:
             "T_liquid_C": [39.0, 25.0, 29.0, 34.0, 37.0],
         }
     )
-
-
-def _render_fig(fig_fn) -> None:
-    fig = fig_fn() if callable(fig_fn) else fig_fn
-    if fig is not None:
-        st.pyplot(fig, use_container_width=True)
-        plt.close(fig)
 
 
 def _has_valid_data(
@@ -204,6 +217,20 @@ def render():
         cond_t_liq = sc6.number_input("Tᵤᵧᵣ (°C)", max_value=400.0, step=0.5, key="l2_ctl")
         cond_m_w = sc7.number_input("ṁw (g/s)", min_value=0.0, max_value=1000.0, step=0.1, key="l2_cmw")
 
+    loaded_tables = measurement_session_bar(
+        lab_key="lab2",
+        tables={"boil": edited_boil, "sat": edited_sat},
+        specs=_LAB2_TABLE_SPECS,
+    )
+    if loaded_tables is not None:
+        st.session_state["lab2_boil_df"] = loaded_tables["boil"]
+        st.session_state["lab2_sat_df"] = loaded_tables["sat"]
+        st.session_state.pop("lab2_boil_ed", None)
+        st.session_state.pop("lab2_sat_ed", None)
+        st.session_state.lab2_out = None
+        st.session_state.lab2_ai_review = None
+        st.rerun()
+
     if st.button("Εκτέλεση Υπολογισμών (Άσκηση 2)", type="primary", use_container_width=True):
         st.session_state.lab2_ai_review = None
         if not _has_valid_data(edited_boil, edited_sat, q_crit_watt, cond_q_watt, cond_m_w):
@@ -276,14 +303,14 @@ def render():
     with t_plots:
         cp1, cp2 = st.columns(2)
         with cp1:
-            _render_fig(lab2.plot_boiling_curve)
+            render_fig(lab2.plot_boiling_curve)
         with cp2:
-            _render_fig(lab2.plot_htc_curve)
+            render_fig(lab2.plot_htc_curve)
         cp3, cp4 = st.columns(2)
         with cp3:
-            _render_fig(lab2.plot_chf_vs_pressure)
+            render_fig(lab2.plot_chf_vs_pressure)
         with cp4:
-            _render_fig(lab2.plot_saturation_curve)
+            render_fig(lab2.plot_saturation_curve)
 
     with t_tables:
         st.write("**Καμπύλη Βρασμού**")

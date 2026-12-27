@@ -1,9 +1,35 @@
-import matplotlib.pyplot as plt
 import pandas as pd
 import streamlit as st
 
 from labs.lab7_heat_transfer import HeatTransferFinalReport
-from views.ui_common import empty_state, kpi_row, lab_header, sample_data_bar, section_title, warnings_block
+from views.ui_common import (
+    empty_state,
+    kpi_row,
+    lab_header,
+    measurement_session_bar,
+    render_fig,
+    sample_data_bar,
+    section_title,
+    warnings_block,
+)
+
+
+_LAB7_TABLE_SPECS = {
+    "meas": {
+        "label": "Πειραματικές μετρήσεις",
+        "columns": [
+            "Σειρά Πειράματος",
+            "V (Volt)",
+            "ΔP (mmH2O)",
+            "Ta (°C)",
+            "Ts (°C)",
+            "ν (10⁻⁶ m²/s)",
+            "k (W/m·K)",
+            "N_Pr",
+        ],
+        "text_columns": ["Σειρά Πειράματος"],
+    },
+}
 
 
 def _zero_lab7_df() -> pd.DataFrame:
@@ -36,12 +62,6 @@ def _sample_lab7_df() -> pd.DataFrame:
             {"Σειρά Πειράματος": s_v,  "V (Volt)": 30.0, "ΔP (mmH2O)": 7.5, "Ta (°C)": 26.8, "Ts (°C)": 66.1, "ν (10⁻⁶ m²/s)": 0.0, "k (W/m·K)": 0.0, "N_Pr": 0.0},
         ]
     )
-
-
-def _render_fig(fig) -> None:
-    if fig is not None:
-        st.pyplot(fig, use_container_width=True)
-        plt.close(fig)
 
 
 def measurement_step_latex(rep: HeatTransferFinalReport, r: pd.Series) -> list[str]:
@@ -113,6 +133,18 @@ def render():
         key="lab7_meas_ed",
     )
 
+    loaded_tables = measurement_session_bar(
+        lab_key="lab7",
+        tables={"meas": edited_lab7},
+        specs=_LAB7_TABLE_SPECS,
+    )
+    if loaded_tables is not None:
+        st.session_state["lab7_meas_df"] = loaded_tables["meas"]
+        st.session_state.pop("lab7_meas_ed", None)
+        st.session_state.lab7_out = None
+        st.session_state.lab7_ai_review = None
+        st.rerun()
+
     if st.button("Εκτέλεση Υπολογισμών (Άσκηση 7)", type="primary", use_container_width=True):
         st.session_state.lab7_ai_review = None
         constants7 = {
@@ -173,9 +205,9 @@ def render():
         fig1, fig2 = rep7.generate_plots()
         c_p1, c_p2 = st.columns(2)
         with c_p1:
-            _render_fig(fig1)
+            render_fig(fig1)
         with c_p2:
-            _render_fig(fig2)
+            render_fig(fig2)
 
     with tab3:
         cols_res = ["Αριθμός πειράματος", "Q (W)", "Φ (W/m²)", "Ts - Ta (°C)", "U (m/s)", "N_Re", "h_πειρ (W/m² °C)", "h_θεωρ (W/m² °C)"]
