@@ -1,10 +1,32 @@
-import matplotlib.pyplot as plt
 import pandas as pd
 import streamlit as st
 
 from labs.lab3_fluidized_bed import FluidizedBedFinalReport
 from utils.security import dataframe_row_limit_errors
-from views.ui_common import empty_state, kpi_row, lab_header, sample_data_bar, section_title, warnings_block
+from views.ui_common import (
+    empty_state,
+    kpi_row,
+    lab_header,
+    bump_editor_nonce,
+    editor_widget_key,
+    measurement_session_bar,
+    render_fig,
+    sample_data_bar,
+    section_title,
+    warnings_block,
+)
+
+
+_LAB3_TABLE_SPECS = {
+    "sieve": {
+        "label": "Ανάλυση κοσκίνισης",
+        "columns": ["Άνοιγμα Κοσκίνου (mm)", "Μάζα Συγκρατηθέντος (g)"],
+    },
+    "meas": {
+        "label": "Πειραματικές μετρήσεις ρευστοποίησης",
+        "columns": ["Παροχή Q (L/h)", "h1 (mm)", "h2 (mm)", "Ύψος Κλίνης L (cm)"],
+    },
+}
 
 
 def _zero_sieve_df() -> pd.DataFrame:
@@ -55,12 +77,6 @@ def _sample_meas_df() -> pd.DataFrame:
     )
 
 
-def _render_fig(fig) -> None:
-    if fig is not None:
-        st.pyplot(fig, use_container_width=True)
-        plt.close(fig)
-
-
 def render():
     lab_header("3", "Ρευστοστερεά κλίνη", "Κοσκίνιση, ελάχιστη ρευστοποίηση και πτώση πίεσης.")
 
@@ -77,8 +93,9 @@ def render():
             st.session_state["l3_m_s_g"] = 400.0
             st.session_state["lab3_sieve_df"] = _sample_sieve_df()
             st.session_state["lab3_meas_df"] = _sample_meas_df()
-            st.session_state.pop("sieve_ed", None)
-            st.session_state.pop("meas_ed", None)
+            st.session_state.pop(editor_widget_key("lab3", "sieve_ed"), None)
+            st.session_state.pop(editor_widget_key("lab3", "meas_ed"), None)
+            bump_editor_nonce("lab3")
             st.session_state.lab3_out = None
             st.session_state.lab3_ai_review = None
             st.session_state["lab3_calc_error"] = None
@@ -111,7 +128,7 @@ def render():
             st.session_state["lab3_sieve_df"],
             num_rows="dynamic",
             use_container_width=True,
-            key="sieve_ed",
+            key=editor_widget_key("lab3", "sieve_ed"),
         )
 
     with col_meas:
@@ -124,8 +141,24 @@ def render():
                 "h1 (mm)": st.column_config.NumberColumn("h₁ (mm)", format="%.1f"),
                 "h2 (mm)": st.column_config.NumberColumn("h₂ (mm)", format="%.1f"),
             },
-            key="meas_ed",
+            key=editor_widget_key("lab3", "meas_ed"),
         )
+
+    loaded_tables = measurement_session_bar(
+        lab_key="lab3",
+        tables={"sieve": edited_sieve, "meas": edited_meas},
+        specs=_LAB3_TABLE_SPECS,
+    )
+    if loaded_tables is not None:
+        st.session_state["lab3_sieve_df"] = loaded_tables["sieve"]
+        st.session_state["lab3_meas_df"] = loaded_tables["meas"]
+        st.session_state.pop(editor_widget_key("lab3", "sieve_ed"), None)
+        st.session_state.pop(editor_widget_key("lab3", "meas_ed"), None)
+        bump_editor_nonce("lab3")
+        st.session_state.lab3_out = None
+        st.session_state.lab3_ai_review = None
+        st.session_state["lab3_calc_error"] = None
+        st.rerun()
 
     if st.button("Εκτέλεση Υπολογισμών (Άσκηση 3)", type="primary", use_container_width=True):
         st.session_state.lab3_ai_review = None
@@ -200,8 +233,8 @@ def render():
         st.markdown(f"**Κριτήριο Romero & Johanson:** $K_{{RJ}} = {s['K_rj']:.3f}$, **{s['fluid_type']}**")
     with t2:
         fig_main, fig_sieve = report.generate_plots()
-        _render_fig(fig_main)
-        _render_fig(fig_sieve)
+        render_fig(fig_main)
+        render_fig(fig_sieve)
     with t3:
         st.dataframe(out["res_df"], use_container_width=True, hide_index=True)
     with t4:
