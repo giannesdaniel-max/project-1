@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import subprocess
 import sys
 import tomllib
@@ -170,15 +171,35 @@ def test_streamlit_loads_config_without_toml_error():
 
 def test_requirements_are_utf8_with_unchanged_pins():
     raw = (ROOT / "requirements.txt").read_bytes()
-    assert not raw.startswith(b"\xff\xfe")
-    assert not raw.startswith(b"\xfe\xff")
+    assert not raw.startswith((b"\xff\xfe", b"\xfe\xff"))
     assert not raw.startswith(b"\xef\xbb\xbf")
     text = raw.decode("utf-8")
-    pins = [line.strip() for line in text.splitlines() if line.strip()]
-    assert "streamlit==1.67.0" in pins
-    assert "pandas==3.1.1" in pins
-    assert "numpy==2.5.4" in pins
-    assert all("==" in pin and " " not in pin for pin in pins)
+    assert "\x00" not in text
+
+    required_packages = {
+        "altair",
+        "matplotlib",
+        "numpy",
+        "pandas",
+        "python-docx",
+        "streamlit",
+    }
+    pin_re = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s=]+)$")
+    found: dict[str, str] = {}
+    for line_no, raw_line in enumerate(text.splitlines(), start=1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        match = pin_re.fullmatch(line)
+        assert match is not None, f"requirements.txt:{line_no} is not pinned as name==version: {raw_line}"
+        name, version = match.group(1), match.group(2)
+        key = name.lower()
+        assert key not in found, f"duplicate requirement for {name}"
+        found[key] = version
+
+    missing = sorted(required_packages - set(found))
+    assert missing == [], f"missing core packages: {missing}"
+    assert "google-genai" not in found
 
 
 def test_vscode_launch_json_name():

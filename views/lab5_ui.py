@@ -1,10 +1,47 @@
-import matplotlib.pyplot as plt
 import pandas as pd
 import streamlit as st
 
 from labs.lab5_heat_exchanger import HeatExchangerFinalReport
 from utils.security import dataframe_row_limit_errors
-from views.ui_common import empty_state, kpi_row, lab_header, sample_data_bar, section_title, warnings_block
+from views.ui_common import (
+    empty_state,
+    kpi_row,
+    lab_header,
+    bump_editor_nonce,
+    editor_widget_key,
+    measurement_session_bar,
+    render_fig,
+    sample_data_bar,
+    section_title,
+    warnings_block,
+)
+
+
+_LAB5_TABLE_SPECS = {
+    "trans": {
+        "label": "Μεταβατική κατάσταση",
+        "columns": ["Χρόνος (min)", "T1 (°C)", "T2 (°C)", "T3 (°C)", "T4 (°C)"],
+    },
+    "steady": {
+        "label": "Μόνιμη κατάσταση",
+        "columns": [
+            "Thot,in (°C)",
+            "Thot,out (°C)",
+            "Tcold,in (°C)",
+            "Tcold,out (°C)",
+            "Qhot (L/hr)",
+            "Qcold (L/hr)",
+            "ΔPt,exp (bar)",
+            "ΔPs,exp (bar)",
+            "W (kW)",
+            "FG_manual",
+            "jHt_manual",
+            "jHs_manual",
+            "ft_manual",
+            "fs_manual",
+        ],
+    },
+}
 
 
 def _zero_trans_df() -> pd.DataFrame:
@@ -67,12 +104,6 @@ def _sample_steady_df() -> pd.DataFrame:
     )
 
 
-def _render_fig(fig) -> None:
-    if fig is not None:
-        st.pyplot(fig, use_container_width=True)
-        plt.close(fig)
-
-
 def render():
     lab_header("5", "Εναλλάκτης θερμότητας", "Κέλυφος-αυλοί 1-2, μεταβατική και μόνιμη κατάσταση.")
 
@@ -84,8 +115,9 @@ def render():
     if sample_data_bar("l5_load_sample"):
             st.session_state["lab5_trans_df"] = _sample_trans_df()
             st.session_state["lab5_steady_df"] = _sample_steady_df()
-            st.session_state.pop("lab5_trans_ed", None)
-            st.session_state.pop("lab5_steady_ed", None)
+            st.session_state.pop(editor_widget_key("lab5", "lab5_trans_ed"), None)
+            st.session_state.pop(editor_widget_key("lab5", "lab5_steady_ed"), None)
+            bump_editor_nonce("lab5")
             st.session_state.lab5_out = None
             st.session_state.lab5_ai_review = None
             st.session_state["lab5_calc_error"] = None
@@ -127,7 +159,7 @@ def render():
                 "T3 (°C)": st.column_config.NumberColumn("T₃ (°C)", format="%.1f"),
                 "T4 (°C)": st.column_config.NumberColumn("T₄ (°C)", format="%.1f"),
             },
-            key="lab5_trans_ed",
+            key=editor_widget_key("lab5", "lab5_trans_ed"),
         )
 
     with col_st:
@@ -152,8 +184,24 @@ def render():
                 "ft_manual": st.column_config.NumberColumn("fₜ (προαιρ.)", format="%.4f"),
                 "fs_manual": st.column_config.NumberColumn("fₛ (προαιρ.)", format="%.4f"),
             },
-            key="lab5_steady_ed",
+            key=editor_widget_key("lab5", "lab5_steady_ed"),
         )
+
+    loaded_tables = measurement_session_bar(
+        lab_key="lab5",
+        tables={"trans": edited_trans, "steady": edited_steady},
+        specs=_LAB5_TABLE_SPECS,
+    )
+    if loaded_tables is not None:
+        st.session_state["lab5_trans_df"] = loaded_tables["trans"]
+        st.session_state["lab5_steady_df"] = loaded_tables["steady"]
+        st.session_state.pop(editor_widget_key("lab5", "lab5_trans_ed"), None)
+        st.session_state.pop(editor_widget_key("lab5", "lab5_steady_ed"), None)
+        bump_editor_nonce("lab5")
+        st.session_state.lab5_out = None
+        st.session_state.lab5_ai_review = None
+        st.session_state["lab5_calc_error"] = None
+        st.rerun()
 
     if st.button("Εκτέλεση Υπολογισμών (Άσκηση 5)", type="primary", use_container_width=True):
         st.session_state.lab5_ai_review = None
@@ -233,7 +281,7 @@ def render():
         st.latex(r"\text{vi. } \Delta P_{t,th} = " + f"{r0['ΔPt,th (Pa)']:.2f}" + r"\text{ Pa}, \quad \Delta P_{s,th} = " + f"{r0['ΔPs,th (Pa)']:.2f}" + r"\text{ Pa}")
 
     with tab2:
-        _render_fig(rep5.generate_plots())
+        render_fig(rep5.generate_plots())
 
     with tab3:
         cols_sum = ["Αριθμός πειράματος", "Qh (W)", "Qc (W)", "Qloss (W)", "Utot,exp (W/m²·K)", "Utot,th (W/m²·K)", "hdirt (W/m²·K)", "ΔPt,th (Pa)", "ΔPs,th (Pa)"]

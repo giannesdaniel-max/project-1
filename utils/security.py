@@ -73,3 +73,15 @@ def enforce_dataframe_row_limits(
     errors = dataframe_row_limit_errors(frames, max_rows=max_rows)
     if errors:
         raise ValueError(" ".join(errors))
+
+
+def enforce_dataframe_row_limit(
+    df: pd.DataFrame | None,
+    *,
+    table_name: str = "Πίνακας",
+    max_rows: int = 50,
+) -> None:
+    """Διακόπτει τη φόρτωση όταν ένας πίνακας ξεπερνά το όριο γραμμών."""
+    errors = dataframe_row_limit_errors([(df, table_name)], max_rows=max_rows)
+    if errors:
+        raise ValueError(errors[0])
